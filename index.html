@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#15362d">
+<meta name="theme-color" content="#faf7ff">
 <title>תזכירלי</title>
 <link rel="stylesheet" href="./style.css">
 <script defer src="./config.js"></script>
@@ -16,7 +16,9 @@
     <time id="clock" dir="ltr"></time>
     <button type="button" class="ghost" id="account-button">חיבור מכשירים</button>
     <a class="mode-link" id="mode-link" href="?mode=control">שליטה מהטלפון</a>
+    <button type="button" class="ghost" id="layout-button">התאמת תצוגה</button>
     <button type="button" id="add-event" hidden>＋ הודעה</button>
+    <button type="button" class="birthday-button" id="add-birthday" hidden>＋ יום הולדת</button>
   </div>
 </header>
 <main>
@@ -25,7 +27,10 @@
   <div class="layout">
     <section id="people" class="people" aria-label="בני הבית"></section>
     <section id="management" hidden><h2>הודעות בלוח</h2><ul id="event-list"></ul></section>
-    <section class="shopping"><h2>קניות לבית</h2><form id="shopping-form" hidden><input name="product" required maxlength="150" placeholder="מה חסר?" aria-label="פריט לקניות"><button aria-label="הוספת פריט לקניות">＋</button></form><ul id="shopping-list"></ul></section>
+    <aside class="sidebar" id="sidebar">
+    <section class="shopping" id="shopping-panel"><h2>קניות לבית</h2><form id="shopping-form" hidden><input name="product" required maxlength="150" placeholder="מה חסר?" aria-label="פריט לקניות"><button aria-label="הוספת פריט לקניות">＋</button></form><ul id="shopping-list"></ul></section>
+    <section class="birthday-panel" id="birthdays-panel"><h2><span aria-hidden="true">✦</span> ימי הולדת</h2><ul id="birthdays-list"></ul></section>
+    </aside>
   </div>
 </main>
 <footer id="board-footer">
@@ -36,11 +41,12 @@
   <p class="dialog-message" role="status" hidden></p>
   <label>הדבקה מוואטסאפ<textarea name="pasted" rows="2" placeholder="למשל ביום חמישי ב־17:30 יש אסיפת הורים" maxlength="2000"></textarea></label>
   <button type="button" class="ghost dark" id="suggest">מילוי מהטקסט</button>
-  <label>מה קורה?<input name="title" required maxlength="200"></label>
+  <label id="entry-title-label"><span id="entry-title-text">מה קורה?</span><input name="title" required maxlength="200"></label>
+  <label class="check"><input type="checkbox" name="annual"> יום הולדת שחוזר בכל שנה</label>
   <label>למי זה שייך?<select name="person"></select></label>
   <div class="fields"><label>תאריך<input name="date" type="date" required></label><label>שעה<input name="time" type="time"></label></div>
   <label class="check"><input type="checkbox" name="urgent"> הצגה מוקדמת בעמודה האישית</label>
-  <button>שמירת הודעה</button>
+  <button id="save-event">שמירת הודעה</button>
 </form></dialog>
 <dialog id="account-dialog"><form id="account-form">
   <div class="dialog-title"><h2>הלוח המשפחתי</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
@@ -51,5 +57,17 @@
   <button type="button" id="signout" hidden>ניתוק המכשיר</button>
   <div class="members"><label>שם לעמודה אישית<input name="member" maxlength="40" placeholder="למשל יובל"></label><button type="button" class="ghost dark" id="add-member">הוספת עמודה</button></div>
 </form></dialog>
+<dialog id="layout-dialog">
+  <div class="dialog-title"><h2>התאמת מסך המקרר</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
+  <p class="dialog-message" role="status" hidden></p>
+  <label>סידור כרטיסים<select id="layout-style"><option value="grid">כרטיסים זה לצד זה</option><option value="list">כרטיס מתחת לכרטיס</option></select></label>
+  <fieldset><legend>מה להציג</legend>
+    <label class="check"><input type="checkbox" id="show-shopping"> קניות לבית</label>
+    <label class="check"><input type="checkbox" id="show-birthdays"> ימי הולדת</label>
+    <label class="check"><input type="checkbox" id="show-week"> השורה של המשך השבוע</label>
+  </fieldset>
+  <h3>סדר בני הבית</h3>
+  <ol id="member-order"></ol>
+</dialog>
 </body>
 </html>

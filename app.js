@@ -4,6 +4,8 @@ const config = window.FRIDGE_CONFIG;
 const controlMode = new URLSearchParams(window.location.search).get('mode') === 'control';
 const storageKey = 'fridge-board-v1';
 const authKey = 'fridge-board-auth-v1';
+const layoutKey = 'fridge-board-layout-v1';
+const layout = {style:'grid', shopping:true, birthdays:true, week:true, members:[], ...read(layoutKey)};
 const boundary = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Jerusalem', year:'numeric',month:'2-digit',day:'2-digit'});
 const displayDate = new Intl.DateTimeFormat('he-IL', {timeZone:'UTC', weekday:'long',month:'long',day:'numeric'});
 const shortDate = new Intl.DateTimeFormat('he-IL', {timeZone:'UTC', weekday:'long'});
@@ -28,9 +30,20 @@ function plusDays(day, count) {
   date.setUTCDate(date.getUTCDate() + count);
   return date.toISOString().slice(0,10);
 }
+function nextBirthday(baseDate, today) {
+  let year = Number(today.slice(0,4));
+  const monthDay = baseDate.slice(5);
+  function inYear(candidateYear) {
+    const leap = candidateYear % 4 === 0 && (candidateYear % 100 !== 0 || candidateYear % 400 === 0);
+    return candidateYear + '-' + (monthDay === '02-29' && !leap ? '02-28' : monthDay);
+  }
+  if (inYear(year) < today) year++;
+  return inYear(year);
+}
+function eventTitle(entry) { return entry.annual ? 'יום הולדת · ' + entry.title : entry.title; }
 function lane(event, today) {
   if (event.event_date < today) return 'archive';
-  if (event.recipient !== 'כולם' && (event.urgent || event.event_date <= plusDays(today,1))) return 'person';
+  if (event.recipient !== 'כולם' && ((event.urgent && (!event.annual || event.event_date <= plusDays(today,6))) || event.event_date <= plusDays(today,1))) return 'person';
   return event.event_date <= plusDays(today,6) ? 'upcoming' : 'later';
 }
 function parseMessage(text, today) {
@@ -77,22 +90,70 @@ function people() {
 function members() {
   return [...new Set([...people(),...rows.filter(x => x.kind === 'event' && x.recipient !== 'כולם').map(x => x.recipient)])];
 }
+function orderedMembers() {
+  const available = members();
+  return [...new Set([...layout.members.filter(name => available.includes(name)), ...available])];
+}
+function applyLayout() {
+  if (controlMode) return;
+  $('#shopping-panel').hidden = !layout.shopping;
+  $('#birthdays-panel').hidden = !layout.birthdays;
+  $('#board-footer').hidden = !layout.week;
+  $('#sidebar').hidden = !layout.shopping && !layout.birthdays;
+  document.body.classList.toggle('without-sidebar', $('#sidebar').hidden);
+  $('#people').classList.toggle('stacked',layout.style === 'list');
+}
+function saveLayout() {
+  try { store(layoutKey,layout); } catch { message('הדפדפן לא מאפשר לשמור את סידור המסך'); }
+  applyLayout();
+}
+function renderMemberOrder(focusKey) {
+  const order = orderedMembers();
+  const controls = new Map();
+  $('#member-order').replaceChildren(...order.map((name,index) => {
+    const item = node('li');
+    const actions = node('div','','order-actions');
+    for (const [delta, label] of [[-1,'מוקדם יותר'],[1,'מאוחר יותר']]) {
+      const button = node('button',label,'ghost dark');
+      button.type = 'button';
+      button.disabled = index + delta < 0 || index + delta >= order.length;
+      button.setAttribute('aria-label','העברת ' + name + ' ' + label);
+      controls.set(name + delta,button);
+      button.addEventListener('click', () => {
+        const next = order.slice();
+        [next[index],next[index + delta]] = [next[index + delta],next[index]];
+        layout.members = next;
+        saveLayout();
+        render();
+        renderMemberOrder(name + delta);
+      });
+      actions.append(button);
+    }
+    item.append(node('span',name),actions);
+    return item;
+  }));
+  const focus = controls.get(focusKey);
+  if (focus && !focus.disabled) focus.focus();
+  else if (focusKey) $('#layout-style').focus();
+}
 function render() {
   const today = dayNow();
   renderingDay = today;
   const scheduled = rows.filter(x => x.kind === 'event')
+    .map(entry => entry.annual ? {...entry, original_date:entry.event_date, event_date:nextBirthday(entry.event_date,today)} : entry)
     .sort((a,b) => (a.event_date+(a.event_time || '')).localeCompare(b.event_date+(b.event_time || '')));
   const peopleSection = $('#people');
   peopleSection.replaceChildren();
-  for (const person of members()) {
-    const card = node('article','', 'person');
+  const palette = members();
+  for (const person of orderedMembers()) {
+    const card = node('article','','person tone-' + palette.indexOf(person) % 4);
     card.append(node('h2',person));
     const own = scheduled.filter(x => x.recipient === person && lane(x,today) === 'person');
     if (!own.length) card.append(node('p','אין הודעות להיום או למחר', 'empty'));
     for (const entry of own) {
-      const event = node('div','','event');
+      const event = node('div','',entry.annual ? 'event birthday-event' : 'event');
       const when = entry.event_date === today ? 'היום' : entry.event_date === plusDays(today,1) ? 'מחר' : shortDate.format(dateObject(entry.event_date));
-      event.append(node('strong',entry.title),node('span', [entry.urgent ? 'חשוב' : '',when,entry.event_time?.slice(0,5)].filter(Boolean).join(' · ')));
+      event.append(node('strong',eventTitle(entry)),node('span', [entry.urgent ? 'חשוב' : '',when,entry.event_time?.slice(0,5)].filter(Boolean).join(' · ')));
       card.append(event);
     }
     peopleSection.append(card);
@@ -100,13 +161,19 @@ function render() {
   const strip = $('#upcoming');
   const upcoming = scheduled.filter(x => lane(x,today) === 'upcoming');
   strip.replaceChildren(...(upcoming.length ? upcoming.map(x => node('span',
-    [displayDate.format(dateObject(x.event_date)), x.event_time?.slice(0,5), x.recipient, x.title].filter(Boolean).join(' · '))) : [node('span','אין כרגע הודעות נוספות')]));
+    [displayDate.format(dateObject(x.event_date)), x.event_time?.slice(0,5), x.recipient, eventTitle(x)].filter(Boolean).join(' · '))) : [node('span','אין כרגע הודעות נוספות')]));
+  const upcomingBirthdays = scheduled.filter(entry => entry.annual && lane(entry,today) === 'later').slice(0,4);
+  $('#birthdays-list').replaceChildren(...(upcomingBirthdays.length ? upcomingBirthdays.map(entry => {
+    const item = node('li');
+    item.append(node('strong',entry.title),node('span',displayDate.format(dateObject(entry.event_date))));
+    return item;
+  }) : [node('li',scheduled.some(entry => entry.annual) ? 'ימי ההולדת הקרובים מופיעים בלוח.' : 'אפשר להוסיף יום הולדת ממסך השליטה.','empty')]));
   if (controlMode) {
     const future = scheduled.filter(entry => entry.event_date >= today);
     const entries = future.map(entry => {
       const item = node('li');
       const detail = node('div');
-      detail.append(node('strong',entry.title),node('span',[
+      detail.append(node('strong',eventTitle(entry)),node('span',[
         displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),entry.recipient,entry.urgent ? 'חשוב' : ''
       ].filter(Boolean).join(' · ')));
       const edit = node('button','עריכה','ghost dark');
@@ -220,23 +287,32 @@ async function submit(form, action) {
 }
 const eventForm = $('#event-form');
 let editingId = null;
-function openEditor(entry = null) {
+function updateEventLabels() {
+  const birthday = eventForm.elements.annual.checked;
+  $('#event-heading').textContent = birthday ? (editingId ? 'עריכת יום הולדת' : 'יום הולדת חדש') : (editingId ? 'עריכת הודעה' : 'הודעה חדשה');
+  $('#entry-title-text').textContent = birthday ? 'למי יש יום הולדת?' : 'מה קורה?';
+  $('#save-event').textContent = birthday ? 'שמירת יום הולדת' : 'שמירת הודעה';
+}
+function openEditor(entry = null, birthday = false) {
   eventForm.reset();
   editingId = entry?.id ?? null;
-  $('#event-heading').textContent = editingId ? 'עריכת הודעה' : 'הודעה חדשה';
   eventForm.elements.person.replaceChildren(...[...members(),'כולם'].map(value => {
     const option = node('option',value); option.value = value; return option;
   }));
-  eventForm.elements.date.value = entry?.event_date ?? plusDays(dayNow(),1);
+  eventForm.elements.date.value = entry?.original_date ?? entry?.event_date ?? plusDays(dayNow(),1);
+  eventForm.elements.annual.checked = entry ? Boolean(entry.annual) : birthday;
   if (entry) {
     eventForm.elements.title.value = entry.title;
     eventForm.elements.person.value = entry.recipient;
     eventForm.elements.time.value = entry.event_time?.slice(0,5) ?? '';
     eventForm.elements.urgent.checked = entry.urgent;
   }
+  updateEventLabels();
   $('#event-dialog').showModal();
 }
 $('#add-event').addEventListener('click', () => openEditor());
+$('#add-birthday').addEventListener('click', () => openEditor(null,true));
+eventForm.elements.annual.addEventListener('change',updateEventLabels);
 $('#suggest').addEventListener('click',() => {
   const parsed = parseMessage(eventForm.elements.pasted.value,dayNow());
   if (parsed.title) eventForm.elements.title.value = parsed.title;
@@ -251,11 +327,11 @@ eventForm.addEventListener('submit', event => {
     const values = new FormData(eventForm);
     const title = values.get('title').trim();
     if (!title) throw new Error('יש להזין הודעה');
-    const fields = {title,recipient:values.get('person'),event_date:values.get('date'),event_time:values.get('time') || null,urgent:values.has('urgent')};
+    const fields = {title,recipient:values.get('person'),event_date:values.get('date'),event_time:values.get('time') || null,urgent:values.has('urgent'),annual:values.has('annual')};
     if (editingId) await updateEntry(editingId,fields);
     else await addEntry({kind:'event',...fields});
     $('#event-dialog').close();
-    message('ההודעה נשמרה');
+    message(fields.annual ? 'יום ההולדת נשמר' : 'ההודעה נשמרה');
   });
 });
 $('#shopping-form').addEventListener('submit',event => {
@@ -317,6 +393,18 @@ document.querySelectorAll('dialog').forEach(dialog => {
   dialog.addEventListener('close', () => { dialog.querySelector('.dialog-message').hidden = true; });
 });
 document.querySelectorAll('dialog .close').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
+$('#layout-button').addEventListener('click',() => {
+  $('#layout-style').value = layout.style;
+  $('#show-shopping').checked = layout.shopping;
+  $('#show-birthdays').checked = layout.birthdays;
+  $('#show-week').checked = layout.week;
+  renderMemberOrder();
+  $('#layout-dialog').showModal();
+});
+$('#layout-style').addEventListener('change',event => {layout.style = event.target.value; saveLayout();});
+for (const name of ['shopping','birthdays','week']) {
+  $('#show-' + name).addEventListener('change',event => {layout[name] = event.target.checked; saveLayout();});
+}
 if (controlMode) {
   document.body.classList.add('control-mode');
   $('#view-title').textContent = 'שליטה בטלפון';
@@ -324,11 +412,15 @@ if (controlMode) {
   $('#mode-link').href = '?mode=display';
   $('#mode-link').textContent = 'מסך המקרר';
   $('#add-event').hidden = false;
+  $('#add-birthday').hidden = false;
+  $('#layout-button').hidden = true;
+  $('#birthdays-panel').hidden = true;
   $('#shopping-form').hidden = false;
   $('#management').hidden = false;
   $('#people').hidden = true;
   $('#board-footer').hidden = true;
 }
+applyLayout();
 render();
 sync();
 setInterval(updateClock,15000);
