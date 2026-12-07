@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#15362d">
+<title>תזכירלי</title>
+<link rel="stylesheet" href="./style.css">
+<script defer src="./config.js"></script>
+<script defer src="./app.js"></script>
+</head>
+<body>
+<header>
+  <div><div class="brand"><span aria-hidden="true">⌂</span> תזכירלי</div><p id="date-label"></p></div>
+  <div class="controls">
+    <time id="clock" dir="ltr"></time>
+    <button type="button" class="ghost" id="account-button">חיבור מכשירים</button>
+    <a class="mode-link" id="mode-link" href="?mode=control">שליטה מהטלפון</a>
+    <button type="button" id="add-event" hidden>＋ הודעה</button>
+  </div>
+</header>
+<main>
+  <section class="intro"><div><h1 id="view-title">מה קורה בבית?</h1><p id="view-subtitle">היום ומחר, במבט אחד</p></div><span id="sync-status" aria-live="polite">שמירה במכשיר הזה</span></section>
+  <div id="alert" role="status" hidden></div>
+  <div class="layout">
+    <section id="people" class="people" aria-label="בני הבית"></section>
+    <section id="management" hidden><h2>הודעות בלוח</h2><ul id="event-list"></ul></section>
+    <section class="shopping"><h2>קניות לבית</h2><form id="shopping-form" hidden><input name="product" required maxlength="150" placeholder="מה חסר?" aria-label="פריט לקניות"><button aria-label="הוספת פריט לקניות">＋</button></form><ul id="shopping-list"></ul></section>
+  </div>
+</main>
+<footer id="board-footer">
+  <b>בהמשך השבוע</b><div id="upcoming" aria-label="הודעות קרובות"></div>
+</footer>
+<dialog id="event-dialog"><form id="event-form">
+  <div class="dialog-title"><h2 id="event-heading">הודעה חדשה</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
+  <p class="dialog-message" role="status" hidden></p>
+  <label>הדבקה מוואטסאפ<textarea name="pasted" rows="2" placeholder="למשל ביום חמישי ב־17:30 יש אסיפת הורים" maxlength="2000"></textarea></label>
+  <button type="button" class="ghost dark" id="suggest">מילוי מהטקסט</button>
+  <label>מה קורה?<input name="title" required maxlength="200"></label>
+  <label>למי זה שייך?<select name="person"></select></label>
+  <div class="fields"><label>תאריך<input name="date" type="date" required></label><label>שעה<input name="time" type="time"></label></div>
+  <label class="check"><input type="checkbox" name="urgent"> הצגה מוקדמת בעמודה האישית</label>
+  <button>שמירת הודעה</button>
+</form></dialog>
+<dialog id="account-dialog"><form id="account-form">
+  <div class="dialog-title"><h2>הלוח המשפחתי</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
+  <p id="account-info"></p>
+  <p class="dialog-message" role="status" hidden></p>
+  <div id="auth-fields"><label>כתובת מייל<input type="email" name="email" autocomplete="email" required dir="ltr"></label><label>סיסמה<input type="password" name="password" autocomplete="current-password" minlength="8" required dir="ltr"></label>
+  <div class="fields"><button value="signin">התחברות</button><button value="signup" class="ghost dark">פתיחת חשבון</button></div></div>
+  <button type="button" id="signout" hidden>ניתוק המכשיר</button>
+  <div class="members"><label>שם לעמודה אישית<input name="member" maxlength="40" placeholder="למשל יובל"></label><button type="button" class="ghost dark" id="add-member">הוספת עמודה</button></div>
+</form></dialog>
+</body>
+</html>
