@@ -108,18 +108,23 @@ h3 { font-size: 1.05rem; margin-block-start: .7rem; }
 .person.tone-2 { --person: #ffede2; }
 .person.tone-3 { --person: #e1f1ff; }
 .event { margin: .45rem 0; padding: .63rem .8rem; background: #ffffffc2; border-radius: 1rem 1.18rem 1.05rem .85rem; }
-.event span, #event-list span, #birthdays-list span { display: block; color: var(--muted); font-size: .87rem; }
+.event span, .message-list li > div > span, #birthdays-list span { display: block; color: var(--muted); font-size: .87rem; }
 .event strong { display: block; }
 .shopping form { display: flex; gap: .4rem; margin-top: .85rem; }
-.shopping ul, #event-list, #birthdays-list, #member-order { margin: .7rem 0 0; padding: 0; list-style: none; }
-.shopping li, #birthdays-list li, #event-list li, #member-order li { padding: .5rem .05rem; border-bottom: 1px solid var(--line); }
-:where(.shopping, #event-list, #birthdays-list, #member-order) li:last-child { border-bottom: 0; }
+.shopping ul, .message-list, #birthdays-list, #member-order { margin: .7rem 0 0; padding: 0; list-style: none; }
+.shopping li, #birthdays-list li, .message-list li, #member-order li { padding: .5rem .05rem; border-bottom: 1px solid var(--line); }
+:where(.shopping, .message-list, #birthdays-list, #member-order) li:last-child { border-bottom: 0; }
 .shopping li label, .check { display: flex; align-items: center; gap: .5rem; }
 .shopping li input, .check input { width: 1.15rem; height: 1.15rem; min-height: 0; flex: 0 0 auto; accent-color: var(--accent); }
 .shopping li:has(input:checked) span { text-decoration: line-through; color: var(--muted); }
 .empty { color: var(--muted); font-size: .92rem; }
 .control-mode main { max-width: 860px; }
-#event-list li, #birthdays-list li, #member-order li { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
+.message-list li, #birthdays-list li, #member-order li { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
+.message-actions { flex: none; display: flex; flex-wrap: wrap; gap: .35rem; }
+.message-actions button, .voice { padding-inline: .65rem; white-space: nowrap; }
+.message-actions .delete-message { color: #8d3042; background: #fff2f4; border-color: #f4d1da; }
+.voice[aria-pressed="true"] { color: white; background: var(--accent-deep); }
+#voice-event { justify-self: start; margin-block: .15rem; }
 .order-actions { flex: none; display: flex; flex-wrap: wrap; gap: .3rem; }
 .order-actions button { padding-inline: .57rem; font-size: .85rem; }
 footer {

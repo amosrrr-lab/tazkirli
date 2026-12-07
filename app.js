@@ -71,7 +71,21 @@ function parseMessage(text, today) {
     const weekday = index < 0 && short ? 'אבגדהוש'.indexOf(short[1]) : index;
     if (weekday >= 0) date = plusDays(today,(weekday-dateObject(today).getUTCDay()+7)%7);
   }
-  const time = timeMatch ? timeMatch[1].padStart(2,'0') + ':' + timeMatch[2] : '';
+  let time = timeMatch ? timeMatch[1].padStart(2,'0') + ':' + timeMatch[2] : '';
+  if (!time) {
+    const spokenHours = ['','אחת','שתיים','שלוש','ארבע','חמש','שש','שבע','שמונה','תשע','עשר','אחת עשרה','שתים עשרה'];
+    const spoken = normalized.match(/בשעה\s+(אחת עשרה|שת(?:י|יי)ם עשרה|(?:1\d|2[0-3]|\d)|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר)(?:\s+(וחצי|ורבע))?(?:\s+(בבוקר|בצהריים|אחר הצהריים|בערב|בלילה))?(?=\s|[.,!?]|$)/);
+    if (spoken) {
+      const label = spoken[1].replace(/^שתים$/, 'שתיים').replace(/^שתיים עשרה$/, 'שתים עשרה');
+      let hour = /^\d+$/.test(label) ? Number(label) : spokenHours.indexOf(label);
+      if (hour >= 1 && hour < 12 && spoken[3] && spoken[3] !== 'בבוקר') hour += 12;
+      if (hour === 12 && spoken[3] === 'בלילה') hour = 0;
+      // Bare hours from 1 to 12 can mean either morning or evening.
+      if (hour >= 0 && (spoken[3] || hour > 12 || hour === 0)) {
+        time = String(hour).padStart(2,'0') + (spoken[2] === 'וחצי' ? ':30' : spoken[2] === 'ורבע' ? ':15' : ':00');
+      }
+    }
+  }
   return {date,time,title:normalized.replace(/\s+/g,' ').slice(0,200)};
 }
 function node(tag, value, className) {
@@ -186,11 +200,15 @@ function render() {
     [displayDate.format(dateObject(x.event_date)), x.event_time?.slice(0,5), x.recipient, x.title].filter(Boolean).join(' · '))) : [node('span','אין כרגע הודעות נוספות')]));
   if (controlMode) {
     const future = scheduled.filter(entry => entry.event_date >= today);
-    const entries = future.map(entry => editableEntry(entry,[
+    const eventItem = entry => editableEntry(entry,[
       displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),entry.recipient,entry.google ? 'יומן Google' : entry.urgent ? 'חשוב' : ''
-    ]));
+    ]);
+    const entries = future.map(eventItem);
     if (!entries.length) entries.push(node('li','אין הודעות קרובות. אפשר להוסיף הודעה למעלה.','empty'));
     $('#event-list').replaceChildren(...entries);
+    const past = scheduled.filter(entry => !entry.google && entry.event_date < today).reverse();
+    $('#past-events').hidden = !past.length;
+    $('#past-event-list').replaceChildren(...past.map(eventItem));
     const birthdayEntries = birthdays.map(({entry,date}) => editableEntry(entry,[monthDayLabel.format(dateObject(date))]));
     if (!birthdayEntries.length) birthdayEntries.push(node('li','לא נשמרו ימי הולדת.','empty'));
     $('#birthdays-list').replaceChildren(...birthdayEntries);
@@ -300,6 +318,17 @@ async function updateEntry(id, changes) {
   mutationVersion++;
   if (session?.user?.id === account) { rows = rows.map(x => x.id === id ? updated : x); render(); }
 }
+async function deleteMessage(id) {
+  if (!session) { setLocal(rows.filter(entry => entry.id !== id)); return; }
+  const account = session.user?.id;
+  const token = await accessToken();
+  await request('/rest/v1/fridge_entries?id=eq.'+encodeURIComponent(id)+'&kind=eq.event','DELETE',null,token);
+  mutationVersion++;
+  if (session?.user?.id === account) {
+    rows = rows.filter(entry => entry.id !== id);
+    render();
+  }
+}
 async function submit(form, action) {
   const buttons = Array.from(form.querySelectorAll('button'));
   buttons.forEach(button => {button.disabled = true;});
@@ -309,17 +338,33 @@ async function submit(form, action) {
 const eventForm = $('#event-form');
 let editingId = null;
 let editingBirthday = false;
+let activeVoice;
 function editableEntry(entry, metadata) {
   const item = node('li');
   const detail = node('div');
   detail.append(node('strong',entry.title),node('span',metadata.filter(Boolean).join(' · ')));
   item.append(detail);
   if (!entry.google) {
+    const actions = node('div','','message-actions');
     const edit = node('button','עריכה','ghost dark');
     edit.type = 'button';
     edit.setAttribute('aria-label','עריכת ' + entry.title);
     edit.addEventListener('click',() => openEditor(entry));
-    item.append(edit);
+    actions.append(edit);
+    if (!entry.annual) {
+      const remove = node('button','מחיקה','ghost delete-message');
+      remove.type = 'button';
+      remove.setAttribute('aria-label','מחיקת ' + entry.title);
+      remove.addEventListener('click',async () => {
+        if (remove.disabled || !window.confirm('למחוק את ההודעה ״' + entry.title + '״?')) return;
+        remove.disabled = true;
+        try { await deleteMessage(entry.id); message('ההודעה נמחקה'); }
+        catch (error) { message(error.message); }
+        finally { remove.disabled = false; }
+      });
+      actions.append(remove);
+    }
+    item.append(actions);
   }
   return item;
 }
@@ -369,16 +414,74 @@ function openEditor(entry = null, birthday = false) {
 }
 $('#add-event').addEventListener('click', () => openEditor());
 $('#add-birthday').addEventListener('click', () => openEditor(null,true));
-$('#suggest').addEventListener('click',() => {
-  const parsed = parseMessage(eventForm.elements.pasted.value,dayNow());
+function fillMessageFromText(text) {
+  const parsed = parseMessage(text,dayNow());
   if (parsed.title) eventForm.elements.title.value = parsed.title;
   if (parsed.date) eventForm.elements.date.value = parsed.date;
   if (parsed.time) eventForm.elements.time.value = parsed.time;
   const matches = people().filter(person => parsed.title.includes(person));
   if (matches.length === 1) eventForm.elements.person.value = matches[0];
+}
+$('#suggest').addEventListener('click',() => fillMessageFromText(eventForm.elements.pasted.value));
+function stopVoice() {
+  if (!activeVoice) return;
+  const {recognition, button} = activeVoice;
+  activeVoice = null;
+  button.setAttribute('aria-pressed','false');
+  button.querySelector('span').textContent = 'הכתבה';
+  recognition.abort();
+}
+function dictate(button, fill) {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    message('הכתבה מובנית אינה זמינה בדפדפן הזה. אפשר להשתמש במיקרופון של מקלדת הטלפון.');
+    return;
+  }
+  if (activeVoice?.button === button) { activeVoice.recognition.stop(); return; }
+  stopVoice();
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'he-IL';
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  activeVoice = {recognition,button};
+  button.setAttribute('aria-pressed','true');
+  button.querySelector('span').textContent = 'מקשיב…';
+  function finish(text) {
+    if (activeVoice?.recognition !== recognition) return false;
+    activeVoice = null;
+    button.setAttribute('aria-pressed','false');
+    button.querySelector('span').textContent = 'הכתבה';
+    if (text) message(text);
+    return true;
+  }
+  recognition.onresult = event => {
+    const transcript = Array.from(event.results).map(result => result[0].transcript).join(' ').trim();
+    if (finish(transcript ? '' : 'לא זוהה דיבור. אפשר לנסות שוב.') && transcript) fill(transcript);
+  };
+  recognition.onerror = event => {
+    const issues = {
+      'not-allowed':'אפשרו גישה למיקרופון בדפדפן כדי להכתיב.',
+      'service-not-allowed':'הדפדפן לא אפשר זיהוי דיבור. אפשר להשתמש במיקרופון של המקלדת.',
+      'audio-capture':'לא נמצא מיקרופון זמין.',
+      'no-speech':'לא זוהה דיבור. אפשר לנסות שוב.'
+    };
+    finish(issues[event.error] || 'לא הצלחנו לזהות את הדיבור. אפשר לנסות שוב או להקליד.');
+  };
+  recognition.onend = () => finish('לא זוהה דיבור. אפשר לנסות שוב.');
+  try { recognition.start(); }
+  catch { finish('ההכתבה לא התחילה. אפשר להשתמש במיקרופון של המקלדת.'); }
+}
+$('#voice-event').addEventListener('click',event => dictate(event.currentTarget,fillMessageFromText));
+$('#voice-shopping').addEventListener('click',event => dictate(event.currentTarget,transcript => {
+  const input = $('#shopping-form').elements.product;
+  input.value = transcript.slice(0,input.maxLength);
+}));
+$('#event-dialog').addEventListener('close',() => {
+  if (activeVoice?.button === $('#voice-event')) stopVoice();
 });
 eventForm.addEventListener('submit', event => {
   event.preventDefault();
+  stopVoice();
   submit(eventForm,async () => {
     const values = new FormData(eventForm);
     const title = values.get('title').trim();
@@ -402,6 +505,7 @@ eventForm.addEventListener('submit', event => {
 });
 $('#shopping-form').addEventListener('submit',event => {
   event.preventDefault();
+  stopVoice();
   const form = event.currentTarget;
   submit(form, async () => {
     const title = form.elements.product.value.trim();
@@ -697,7 +801,7 @@ function watchForAppUpdates() {
   function reloadWhenReady() {
     if (reloading || !updatePending || document.hidden || navigator.onLine === false) return;
     // Preserve anything typed into a form and any save still in flight.
-    if (pendingWrites || $('dialog[open]') || $('#shopping-form input').value.trim()) return;
+    if (pendingWrites || activeVoice || $('dialog[open]') || $('#shopping-form input').value.trim()) return;
     reloading = true;
     window.location.reload();
   }
