@@ -18,19 +18,24 @@
     <button type="button" class="ghost" id="participants-button">בני הבית</button>
     <a class="mode-link" id="mode-link" href="?mode=control">שליטה מהטלפון</a>
     <button type="button" class="ghost" id="layout-button">התאמת תצוגה</button>
-    <button type="button" id="add-event" hidden>＋ הודעה</button>
-    <button type="button" class="birthday-button" id="add-birthday" hidden>＋ יום הולדת</button>
   </div>
 </header>
 <main>
   <section class="intro"><div><h1 id="view-title">מה קורה בבית?</h1><p id="view-subtitle">היום ומחר, במבט אחד</p></div><span id="sync-status" aria-live="polite">שמירה במכשיר הזה</span></section>
   <div id="alert" role="status" hidden></div>
+  <div class="quick-actions" id="quick-actions" hidden>
+    <button type="button" id="add-event">＋ הוספת הודעה</button>
+    <button type="button" class="birthday-button" id="add-birthday">＋ הוספת יום הולדת</button>
+  </div>
+  <section class="birthday-today" id="birthday-today" aria-label="ימי הולדת היום" hidden>
+    <div id="birthday-greetings"></div>
+  </section>
   <div class="layout">
     <section id="people" class="people" aria-label="בני הבית"></section>
     <section id="management" hidden><h2>הודעות בלוח</h2><ul id="event-list"></ul></section>
+    <section id="birthday-management" hidden><h2>ימי הולדת שמורים</h2><ul id="birthdays-list"></ul></section>
     <aside class="sidebar" id="sidebar">
     <section class="shopping" id="shopping-panel"><h2>קניות לבית</h2><form id="shopping-form" hidden><input name="product" required maxlength="150" placeholder="מה חסר?" aria-label="פריט לקניות"><button aria-label="הוספת פריט לקניות">＋</button></form><ul id="shopping-list"></ul></section>
-    <section class="birthday-panel" id="birthdays-panel"><h2><span aria-hidden="true">✦</span> ימי הולדת</h2><ul id="birthdays-list"></ul></section>
     </aside>
   </div>
 </main>
@@ -40,13 +45,26 @@
 <dialog id="event-dialog"><form id="event-form">
   <div class="dialog-title"><h2 id="event-heading">הודעה חדשה</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
   <p class="dialog-message" role="status" hidden></p>
-  <label>הדבקה מוואטסאפ<textarea name="pasted" rows="2" placeholder="למשל ביום חמישי ב־17:30 יש אסיפת הורים" maxlength="2000"></textarea></label>
-  <button type="button" class="ghost dark" id="suggest">מילוי מהטקסט</button>
-  <label id="entry-title-label"><span id="entry-title-text">מה קורה?</span><input name="title" required maxlength="200"></label>
-  <label class="check"><input type="checkbox" name="annual"> יום הולדת שחוזר בכל שנה</label>
-  <label>למי זה שייך?<select name="person"></select></label>
-  <div class="fields"><label>תאריך<input name="date" type="date" required></label><label>שעה<input name="time" type="time"></label></div>
-  <label class="check"><input type="checkbox" name="urgent"> הצגה מוקדמת בעמודה האישית</label>
+  <label id="entry-title-label"><span id="entry-title-text">מה קורה?</span><input name="title" required maxlength="200" placeholder="למשל אסיפת הורים"></label>
+  <div class="event-fields" id="message-fields">
+    <label>למי זה שייך?<select name="person"></select></label>
+    <div class="fields"><label>תאריך<input name="date" type="date" required></label><label>שעה (רשות)<input name="time" type="time"></label></div>
+    <label class="check"><input type="checkbox" name="urgent"> הצגה מוקדמת בעמודה האישית</label>
+    <details>
+      <summary>הדבקה מוואטסאפ</summary>
+      <label><span>טקסט ההודעה</span><textarea name="pasted" rows="2" placeholder="למשל ביום חמישי ב־17:30 יש אסיפת הורים" maxlength="2000"></textarea></label>
+      <button type="button" class="ghost dark" id="suggest">מילוי מהטקסט</button>
+    </details>
+  </div>
+  <div class="fields" id="birthday-fields" hidden>
+    <label>יום בחודש<input name="birthDay" type="number" inputmode="numeric" min="1" max="31" required disabled></label>
+    <label>חודש<select name="birthMonth" required disabled>
+      <option value="1">ינואר</option><option value="2">פברואר</option><option value="3">מרץ</option>
+      <option value="4">אפריל</option><option value="5">מאי</option><option value="6">יוני</option>
+      <option value="7">יולי</option><option value="8">אוגוסט</option><option value="9">ספטמבר</option>
+      <option value="10">אוקטובר</option><option value="11">נובמבר</option><option value="12">דצמבר</option>
+    </select></label>
+  </div>
   <button id="save-event">שמירת הודעה</button>
 </form></dialog>
 <dialog id="account-dialog"><form id="account-form">
@@ -72,7 +90,6 @@
   <label>סידור כרטיסים<select id="layout-style"><option value="grid">כרטיסים זה לצד זה</option><option value="list">כרטיס מתחת לכרטיס</option></select></label>
   <fieldset><legend>מה להציג</legend>
     <label class="check"><input type="checkbox" id="show-shopping"> קניות לבית</label>
-    <label class="check"><input type="checkbox" id="show-birthdays"> ימי הולדת</label>
     <label class="check"><input type="checkbox" id="show-week"> השורה של המשך השבוע</label>
   </fieldset>
   <h3>סדר בני הבית</h3>

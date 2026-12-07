@@ -91,7 +91,7 @@ h3 { font-size: 1.05rem; margin-block-start: .7rem; }
 .without-sidebar .layout, .control-mode .layout { grid-template-columns: minmax(0, 1fr); }
 .people { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: .9rem; }
 .people.stacked, .sidebar { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; }
-.person, .shopping, .birthday-panel, #management {
+.person, .shopping, #birthday-management, #management {
   min-width: 0;
   border: 1px solid #fff;
   border-radius: var(--radius);
@@ -110,9 +110,6 @@ h3 { font-size: 1.05rem; margin-block-start: .7rem; }
 .event { margin: .45rem 0; padding: .63rem .8rem; background: #ffffffc2; border-radius: 1rem 1.18rem 1.05rem .85rem; }
 .event span, #event-list span, #birthdays-list span { display: block; color: var(--muted); font-size: .87rem; }
 .event strong { display: block; }
-.birthday-event { background: #fff5dc; border-inline-start: 4px solid #e3aa42; }
-.birthday-panel { background: #fff4d8; }
-.birthday-panel h2 span { color: #8c4e80; margin-inline-end: .25rem; }
 .shopping form { display: flex; gap: .4rem; margin-top: .85rem; }
 .shopping ul, #event-list, #birthdays-list, #member-order { margin: .7rem 0 0; padding: 0; list-style: none; }
 .shopping li, #birthdays-list li, #event-list li, #member-order li { padding: .5rem .05rem; border-bottom: 1px solid var(--line); }
@@ -122,7 +119,7 @@ h3 { font-size: 1.05rem; margin-block-start: .7rem; }
 .shopping li:has(input:checked) span { text-decoration: line-through; color: var(--muted); }
 .empty { color: var(--muted); font-size: .92rem; }
 .control-mode main { max-width: 860px; }
-#event-list li, #member-order li { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
+#event-list li, #birthdays-list li, #member-order li { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
 .order-actions { flex: none; display: flex; flex-wrap: wrap; gap: .3rem; }
 .order-actions button { padding-inline: .57rem; font-size: .85rem; }
 footer {
@@ -188,3 +185,14 @@ textarea { resize: vertical; }
 #participant-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .55rem; padding: .65rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .participant-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
 .participant-actions button { padding-inline: .65rem; font-size: .9rem; }
+
+.quick-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-bottom: 1rem; }
+.quick-actions button { min-height: 49px; }
+.birthday-today { margin-bottom: 1rem; }
+#birthday-greetings { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: .65rem; }
+.birthday-greeting { display: flex; gap: .9rem; align-items: center; padding: .85rem 1.1rem; border: 1px solid #fff; border-radius: 1.6rem; background: linear-gradient(110deg,#fff0cc,#ffe6f0); box-shadow: var(--shadow); }
+.birthday-greeting p { margin: .22rem 0 0; color: #6c3d56; }
+.birthday-icon { font-size: 2rem; line-height: 1; }
+.event-fields { display: grid; gap: .62rem; }
+.event-fields summary { cursor: pointer; color: var(--accent-deep); font-weight: 700; }
+.event-fields details > :not(summary) { margin-block-start: .45rem; }
