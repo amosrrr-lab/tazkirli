@@ -16,6 +16,10 @@ const defaultPeople = ['הורים','ילד/ה 1','ילד/ה 2'];
 let localRows = read(storageKey) || [];
 let session = config.url && config.key ? read(authKey) : null;
 let rows = session ? [] : localRows;
+let calendarRows = [];
+let calendarRefreshing = false;
+let calendarNextAttempt = 0;
+let installPrompt;
 let refreshing, renderingDay, noticeTimer, mutationVersion = 0;
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
@@ -141,7 +145,7 @@ function renderMemberOrder(focusKey) {
 function render() {
   const today = dayNow();
   renderingDay = today;
-  const events = rows.filter(entry => entry.kind === 'event');
+  const events = [...rows.filter(entry => entry.kind === 'event'), ...calendarRows];
   const scheduled = events.filter(entry => !entry.annual)
     .sort((a,b) => (a.event_date+(a.event_time || '')).localeCompare(b.event_date+(b.event_time || '')));
   const birthdays = events.filter(entry => entry.annual)
@@ -182,7 +186,7 @@ function render() {
   if (controlMode) {
     const future = scheduled.filter(entry => entry.event_date >= today);
     const entries = future.map(entry => editableEntry(entry,[
-      displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),entry.recipient,entry.urgent ? 'חשוב' : ''
+      displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),entry.recipient,entry.google ? 'יומן Google' : entry.urgent ? 'חשוב' : ''
     ]));
     if (!entries.length) entries.push(node('li','אין הודעות קרובות. אפשר להוסיף הודעה למעלה.','empty'));
     $('#event-list').replaceChildren(...entries);
@@ -247,11 +251,16 @@ async function sync() {
   const version = mutationVersion;
   try {
     const token = await accessToken();
-    const result = await request('/rest/v1/fridge_entries?select=*&order=created_at.asc','GET',null,token);
+    const [result, imported] = await Promise.all([
+      request('/rest/v1/fridge_entries?select=*&order=created_at.asc','GET',null,token),
+      request('/rest/v1/fridge_calendar_events?select=external_id,title,event_date,event_time&order=event_date.asc,external_id.asc','GET',null,token).catch(() => null)
+    ]);
     if (session?.user?.id !== account || version !== mutationVersion) return;
+    const nextCalendar = imported ? imported.map(entry => ({...entry,recipient:'כולם',google:true})) : calendarRows;
     $('#sync-status').textContent = 'הלוח מסונכרן';
-    if (JSON.stringify(rows) !== JSON.stringify(result)) {
+    if (JSON.stringify(rows) !== JSON.stringify(result) || JSON.stringify(calendarRows) !== JSON.stringify(nextCalendar)) {
       rows = result;
+      calendarRows = nextCalendar;
       render();
     }
   } catch {
@@ -297,11 +306,14 @@ function editableEntry(entry, metadata) {
   const item = node('li');
   const detail = node('div');
   detail.append(node('strong',entry.title),node('span',metadata.filter(Boolean).join(' · ')));
-  const edit = node('button','עריכה','ghost dark');
-  edit.type = 'button';
-  edit.setAttribute('aria-label','עריכת ' + entry.title);
-  edit.addEventListener('click',() => openEditor(entry));
-  item.append(detail,edit);
+  item.append(detail);
+  if (!entry.google) {
+    const edit = node('button','עריכה','ghost dark');
+    edit.type = 'button';
+    edit.setAttribute('aria-label','עריכת ' + entry.title);
+    edit.addEventListener('click',() => openEditor(entry));
+    item.append(edit);
+  }
   return item;
 }
 function birthdayDate(rawDay, rawMonth) {
@@ -414,8 +426,11 @@ $('#account-form').addEventListener('submit',event => {
     setSession(result);
     $('#sync-status').textContent = 'מתחבר ללוח המשפחתי';
     rows = [];
+    calendarRows = [];
+    calendarNextAttempt = 0;
     render();
     await sync();
+    refreshCalendar();
   });
 });
 $('#signout').addEventListener('click',() => submit($('#account-form'), async () => {
@@ -423,6 +438,8 @@ $('#signout').addEventListener('click',() => submit($('#account-form'), async ()
   await request('/auth/v1/logout?scope=local','POST',null,token);
   setSession(null);
   rows = localRows;
+  calendarRows = [];
+  calendarNextAttempt = 0;
   $('#sync-status').textContent = 'שמירה במכשיר הזה';
   $('#account-dialog').close();
   render();
@@ -538,6 +555,120 @@ participantForm.addEventListener('submit',event => {
   event.preventDefault();
   changeParticipant(editingParticipant ? 'rename' : 'add',editingParticipant,participantForm.elements.member.value);
 });
+function updateCalendarDialog(status) {
+  const signedIn = Boolean(session);
+  $('#calendar-signin').hidden = signedIn;
+  $('#calendar-form').hidden = !signedIn || status?.connected !== false;
+  $('#calendar-actions').hidden = !signedIn || !status?.connected;
+  if (!signedIn) {
+    $('#calendar-status').textContent = 'כדי לחבר יומן, התחברו לאותו חשבון משפחתי שמחובר בטאבלט.';
+  } else if (status?.connected) {
+    const time = status.lastSync && new Intl.DateTimeFormat('he-IL',{
+      timeZone:'Asia/Jerusalem',dateStyle:'short',timeStyle:'short'
+    }).format(new Date(status.lastSync));
+    $('#calendar-status').textContent = 'היומן מחובר לקריאה.' + (time ? ' עדכון אחרון: ' + time : '');
+  } else {
+    $('#calendar-status').textContent = status ? 'אפשר לחבר יומן אחד ולראות את האירועים שלו בלוח.' : 'בודק את חיבור היומן…';
+  }
+}
+async function calendarTask(action, feedUrl) {
+  if (!session) throw new Error('יש להתחבר לחשבון המשפחתי');
+  const account = session.user?.id;
+  const token = await accessToken();
+  const status = await request('/functions/v1/google-calendar','POST',{action,feedUrl},token);
+  return session?.user?.id === account ? status : null;
+}
+async function refreshCalendar(force = false) {
+  if (!session || calendarRefreshing || (!force && (document.hidden || Date.now() < calendarNextAttempt))) return;
+  calendarRefreshing = true;
+  calendarNextAttempt = Date.now()+10*60*1000;
+  try {
+    const status = await calendarTask('refresh');
+    if (!status) return;
+    if ($('#calendar-dialog').open) updateCalendarDialog(status);
+    if (status.connected) await sync();
+  } catch (error) {
+    if (force && $('#calendar-dialog').open) message(error.message);
+  } finally {
+    calendarRefreshing = false;
+  }
+}
+$('#calendar-button').addEventListener('click',async () => {
+  updateCalendarDialog();
+  $('#calendar-dialog').showModal();
+  if (!session) return;
+  try {
+    const status = await calendarTask('status');
+    if (status && $('#calendar-dialog').open) updateCalendarDialog(status);
+  } catch (error) {
+    $('#calendar-status').textContent = error.message;
+  }
+});
+$('#calendar-signin').addEventListener('click',() => {
+  $('#calendar-dialog').close();
+  $('#account-button').click();
+});
+$('#calendar-form').addEventListener('submit',event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  submit(form,async () => {
+    const status = await calendarTask('connect',form.elements.feedUrl.value.trim());
+    form.reset();
+    if (!status) return;
+    mutationVersion++;
+    updateCalendarDialog(status);
+    await sync();
+  });
+});
+$('#calendar-refresh').addEventListener('click',async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try { await refreshCalendar(true); }
+  finally { button.disabled = false; }
+});
+$('#calendar-disconnect').addEventListener('click',async event => {
+  if (!window.confirm('לנתק את היומן ולהסיר מהלוח את האירועים שהועברו ממנו?')) return;
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const status = await calendarTask('disconnect');
+    if (!status) return;
+    mutationVersion++;
+    calendarRows = [];
+    render();
+    updateCalendarDialog(status);
+    await sync();
+  } catch (error) {
+    message(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+window.addEventListener('beforeinstallprompt',event => {
+  event.preventDefault();
+  installPrompt = event;
+});
+window.addEventListener('appinstalled',() => {
+  installPrompt = null;
+  $('#install-button').hidden = true;
+});
+if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+  $('#install-button').hidden = true;
+}
+$('#install-button').addEventListener('click',async () => {
+  if (installPrompt) {
+    const prompt = installPrompt;
+    installPrompt = null;
+    try { await prompt.prompt(); return; }
+    catch { /* Fall back to the browser menu instructions. */ }
+  }
+  $('#install-dialog').showModal();
+});
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
 document.querySelectorAll('dialog').forEach(dialog => {
   dialog.addEventListener('close', () => { dialog.querySelector('.dialog-message').hidden = true; });
 });
@@ -572,7 +703,9 @@ render();
 sync();
 setInterval(updateClock,15000);
 setInterval(sync,8000);
-document.addEventListener('visibilitychange',() => { if (!document.hidden) {updateClock(); sync();} });
+refreshCalendar();
+setInterval(refreshCalendar,60*1000);
+document.addEventListener('visibilitychange',() => { if (!document.hidden) {updateClock(); sync(); refreshCalendar();} });
 
 const upcomingStrip = $('#upcoming');
 setInterval(() => {

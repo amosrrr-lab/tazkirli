@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#faf7ff">
 <title>תזכירלי</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="stylesheet" href="./style.css">
 <script defer src="./config.js"></script>
 <script defer src="./app.js"></script>
@@ -18,6 +21,7 @@
     <button type="button" class="ghost" id="participants-button">בני הבית</button>
     <a class="mode-link" id="mode-link" href="?mode=control">שליטה מהטלפון</a>
     <button type="button" class="ghost" id="layout-button">התאמת תצוגה</button>
+    <button type="button" class="ghost" id="install-button">התקנה בטלפון</button>
   </div>
 </header>
 <main>
@@ -26,6 +30,7 @@
   <div class="quick-actions" id="quick-actions" hidden>
     <button type="button" id="add-event">＋ הוספת הודעה</button>
     <button type="button" class="birthday-button" id="add-birthday">＋ הוספת יום הולדת</button>
+    <button type="button" class="ghost dark" id="calendar-button">יומן Google</button>
   </div>
   <section class="birthday-today" id="birthday-today" aria-label="ימי הולדת היום" hidden>
     <div id="birthday-greetings"></div>
@@ -94,6 +99,27 @@
   </fieldset>
   <h3>סדר בני הבית</h3>
   <ol id="member-order"></ol>
+</dialog>
+<dialog id="install-dialog">
+  <div class="dialog-title"><h2>התקנת תזכירלי בטלפון</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
+  <p class="dialog-message" role="status" hidden></p>
+  <p>באנדרואיד פתחו את תפריט הדפדפן ⋮ ובחרו <strong>הוספה למסך הבית</strong> או <strong>התקנת האפליקציה</strong>.</p>
+  <p>באייפון פתחו ב־Safari, לחצו על <strong>שיתוף</strong> ובחרו <strong>הוספה למסך הבית</strong>.</p>
+</dialog>
+<dialog id="calendar-dialog">
+  <div class="dialog-title"><h2>יומן Google</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
+  <p class="dialog-message" role="status" hidden></p>
+  <p id="calendar-status" aria-live="polite"></p>
+  <button type="button" id="calendar-signin" hidden>התחברות לחשבון המשפחתי</button>
+  <form id="calendar-form" hidden>
+    <p>ב־Google Calendar במחשב, פתחו את הגדרות היומן המשפחתי, בחרו <strong>שילוב יומן</strong> והעתיקו את <strong>הכתובת הסודית בפורמט iCal</strong>. הכתובת מאפשרת לקרוא את היומן שנבחר.</p>
+    <label>הכתובת הסודית של היומן<input name="feedUrl" type="password" autocomplete="off" spellcheck="false" required maxlength="1200" dir="ltr"></label>
+    <button>חיבור היומן</button>
+  </form>
+  <div class="fields" id="calendar-actions" hidden>
+    <button type="button" class="ghost dark" id="calendar-refresh">רענון</button>
+    <button type="button" class="ghost dark" id="calendar-disconnect">ניתוק היומן</button>
+  </div>
 </dialog>
 </body>
 </html>

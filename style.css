@@ -196,3 +196,6 @@ textarea { resize: vertical; }
 .event-fields { display: grid; gap: .62rem; }
 .event-fields summary { cursor: pointer; color: var(--accent-deep); font-weight: 700; }
 .event-fields details > :not(summary) { margin-block-start: .45rem; }
+
+#calendar-dialog #calendar-form { margin-block: .65rem; }
+#calendar-dialog #calendar-form p { margin: .1rem 0; }
