@@ -152,7 +152,7 @@ dialog {
   box-shadow: 0 20px 90px #32234a4f;
 }
 dialog::backdrop { background: #3023478a; }
-dialog form, .members { display: grid; gap: .62rem; }
+dialog form { display: grid; gap: .62rem; }
 dialog h2 + button { flex: none; }
 .dialog-title { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
 .close { min-width: 44px; padding: 0 .6rem; background: var(--soft); color: var(--accent-deep); font-size: 1.3rem; }
@@ -170,7 +170,6 @@ input, textarea, select {
 }
 textarea { resize: vertical; }
 .fields > * { flex: 1; }
-.members { padding-block-start: .55rem; border-block-start: 1px solid var(--line); }
 #layout-dialog > label, #layout-dialog fieldset { margin-block-start: .85rem; }
 #layout-dialog fieldset { margin-inline: 0; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: 1rem; }
 #layout-dialog legend { font-weight: 700; }
@@ -183,3 +182,9 @@ textarea { resize: vertical; }
   #upcoming { max-width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+#participant-form { margin-block-start: .85rem; }
+#participant-list { list-style: none; padding: 0; margin: .8rem 0 0; }
+#participant-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .55rem; padding: .65rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.participant-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.participant-actions button { padding-inline: .65rem; font-size: .9rem; }

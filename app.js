@@ -84,10 +84,13 @@ function message(value) {
   if (value) noticeTimer = setTimeout(() => {box.hidden = true;}, 8500);
 }
 function people() {
+  const roster = rows.find(entry => entry.kind === 'roster');
+  if (roster) return roster.participant_names;
   const custom = rows.filter(x => x.kind === 'person').map(x => x.title);
   return custom.length ? [...new Set(['הורים',...custom])] : defaultPeople;
 }
 function members() {
+  if (rows.some(entry => entry.kind === 'roster')) return people();
   return [...new Set([...people(),...rows.filter(x => x.kind === 'event' && x.recipient !== 'כולם').map(x => x.recipient)])];
 }
 function orderedMembers() {
@@ -145,6 +148,7 @@ function render() {
   const peopleSection = $('#people');
   peopleSection.replaceChildren();
   const palette = members();
+  if (!palette.length) peopleSection.append(node('p','אין כרטיסים כרגע. אפשר להוסיף דרך בני הבית.','empty'));
   for (const person of orderedMembers()) {
     const card = node('article','','person tone-' + palette.indexOf(person) % 4);
     card.append(node('h2',person));
@@ -186,6 +190,7 @@ function render() {
     if (!entries.length) entries.push(node('li','אין הודעות קרובות. אפשר להוסיף הודעה למעלה.','empty'));
     $('#event-list').replaceChildren(...entries);
   }
+  if ($('#participants-dialog').open) renderParticipants();
   const list = $('#shopping-list');
   list.replaceChildren(...rows.filter(x => x.kind === 'shopping').map(item => {
     const input = node('input');
@@ -293,17 +298,22 @@ function updateEventLabels() {
   $('#entry-title-text').textContent = birthday ? 'למי יש יום הולדת?' : 'מה קורה?';
   $('#save-event').textContent = birthday ? 'שמירת יום הולדת' : 'שמירת הודעה';
 }
+function populateRecipients(selected) {
+  const select = eventForm.elements.person;
+  const names = members();
+  select.replaceChildren(...[...names,'כולם'].map(value => {
+    const option = node('option',value); option.value = value; return option;
+  }));
+  select.value = selected === 'כולם' || names.includes(selected) ? selected : names[0] ?? 'כולם';
+}
 function openEditor(entry = null, birthday = false) {
   eventForm.reset();
   editingId = entry?.id ?? null;
-  eventForm.elements.person.replaceChildren(...[...members(),'כולם'].map(value => {
-    const option = node('option',value); option.value = value; return option;
-  }));
+  populateRecipients(entry?.recipient);
   eventForm.elements.date.value = entry?.original_date ?? entry?.event_date ?? plusDays(dayNow(),1);
   eventForm.elements.annual.checked = entry ? Boolean(entry.annual) : birthday;
   if (entry) {
     eventForm.elements.title.value = entry.title;
-    eventForm.elements.person.value = entry.recipient;
     eventForm.elements.time.value = entry.event_time?.slice(0,5) ?? '';
     eventForm.elements.urgent.checked = entry.urgent;
   }
@@ -328,6 +338,10 @@ eventForm.addEventListener('submit', event => {
     const title = values.get('title').trim();
     if (!title) throw new Error('יש להזין הודעה');
     const fields = {title,recipient:values.get('person'),event_date:values.get('date'),event_time:values.get('time') || null,urgent:values.has('urgent'),annual:values.has('annual')};
+    if (fields.recipient !== 'כולם' && !members().includes(fields.recipient)) {
+      populateRecipients('כולם');
+      throw new Error('רשימת בני הבית השתנתה. בחרו מחדש למי לשייך את ההודעה.');
+    }
     if (editingId) await updateEntry(editingId,fields);
     else await addEntry({kind:'event',...fields});
     $('#event-dialog').close();
@@ -380,14 +394,116 @@ $('#signout').addEventListener('click',() => submit($('#account-form'), async ()
   $('#account-dialog').close();
   render();
 }));
-$('#add-member').addEventListener('click', () => {
-  const form = $('#account-form');
-  submit(form, async () => {
-    const title = form.elements.member.value.trim();
-    if (!title || title === 'כולם' || people().includes(title)) return;
-    await addEntry({kind:'person',title});
-    form.elements.member.value = '';
+const participantForm = $('#participant-form');
+let editingParticipant = null;
+let participantBusy = false;
+function editParticipant(name = null) {
+  editingParticipant = name;
+  participantForm.elements.member.value = name ?? '';
+  $('#participant-label').textContent = name ? 'השם החדש' : 'שם משתתף חדש';
+  $('#participant-save').textContent = name ? 'שמירת שם' : 'הוספת משתתף';
+  $('#cancel-participant-edit').hidden = !name;
+}
+function renderParticipants() {
+  const list = $('#participant-list');
+  const names = members();
+  const entries = names.map(name => {
+    const row = node('li');
+    const actions = node('div','','participant-actions');
+    const buttons = [
+      ['שינוי שם', () => {editParticipant(name); participantForm.elements.member.focus();}],
+      ['מחיקה', () => {
+        if (window.confirm('למחוק את הכרטיס של ' + name + '? ההודעות שלו יישארו בלוח תחת ״כולם״.')) {
+          changeParticipant('remove',name);
+        }
+      }]
+    ];
+    if (name === 'הורים') buttons.unshift(['פיצול לאמא ואבא', () => {
+      if (window.confirm('לפצל את כרטיס ההורים? הודעות שכבר שויכו ל״הורים״ יעברו ל״כולם״.')) {
+        changeParticipant('split',name);
+      }
+    }]);
+    for (const [label, execute] of buttons) {
+      const button = node('button',label,'ghost dark');
+      button.type = 'button';
+      button.disabled = participantBusy;
+      button.setAttribute('aria-label',label + ' · ' + name);
+      button.addEventListener('click',execute);
+      actions.append(button);
+    }
+    row.append(node('strong',name),actions);
+    return row;
   });
+  list.replaceChildren(...(entries.length ? entries : [node('li','אפשר להוסיף את המשתתף הראשון.','empty')]));
+}
+function changeLocalParticipants(action, name, nextName) {
+  const current = members();
+  let names = current.filter(item => item !== name);
+  if (action === 'add') names = [...current,nextName];
+  if (action === 'rename') names = current.map(item => item === name ? nextName : item);
+  if (action === 'split') names = [...new Set([...names,'אמא','אבא'])];
+  const next = rows.filter(entry => entry.kind !== 'roster').map(entry =>
+    entry.kind === 'event' && action !== 'add' && entry.recipient === name
+      ? {...entry,recipient:action === 'rename' ? nextName : 'כולם'} : entry);
+  setLocal([...next,{kind:'roster',title:'בני הבית',participant_names:names}]);
+}
+async function changeParticipant(action, name, rawNextName) {
+  if (participantBusy) return;
+  const nextName = rawNextName?.trim() || null;
+  if (action === 'add' || action === 'rename') {
+    if (!nextName || nextName === 'כולם' || nextName.length > 40) {
+      message('יש להזין שם באורך 1 עד 40 תווים. השם ״כולם״ שמור.');
+      return;
+    }
+    if (members().includes(nextName) && nextName !== name) {
+      message('כבר יש משתתף בשם הזה');
+      return;
+    }
+  }
+  participantBusy = true;
+  $('#participant-save').disabled = true;
+  $('#cancel-participant-edit').disabled = true;
+  renderParticipants();
+  try {
+    const account = session?.user?.id;
+    if (session) {
+      const token = await accessToken();
+      const capturedVersion = mutationVersion;
+      const result = await request('/rest/v1/rpc/change_fridge_participant','POST',
+        {p_action:action,p_name:name,p_new_name:nextName},token);
+      const otherWrite = capturedVersion !== mutationVersion;
+      mutationVersion++;
+      if (session?.user?.id !== account) return;
+      if (!otherWrite) rows = result;
+    } else {
+      changeLocalParticipants(action,name,nextName);
+    }
+    if (action === 'rename' && layout.members.includes(name)) layout.members = layout.members.map(item => item === name ? nextName : item);
+    if (action === 'remove' || action === 'split') layout.members = layout.members.filter(item => item !== name);
+    saveLayout();
+    editParticipant();
+    render();
+    if (session) await sync();
+    message(action === 'split' ? 'נוספו כרטיסים נפרדים לאמא ולאבא' : 'בני הבית עודכנו');
+  } catch (error) {
+    if (session) await sync();
+    message(error.message);
+  } finally {
+    participantBusy = false;
+    $('#participant-save').disabled = false;
+    $('#cancel-participant-edit').disabled = false;
+    renderParticipants();
+  }
+}
+$('#participants-button').addEventListener('click',() => {
+  editParticipant();
+  renderParticipants();
+  $('#participants-dialog').showModal();
+});
+$('#cancel-participant-edit').addEventListener('click',() => editParticipant());
+participantForm.addEventListener('submit',event => {
+  event.preventDefault();
+  changeParticipant(editingParticipant ? 'rename' : 'add',editingParticipant,participantForm.elements.member.value);
 });
 document.querySelectorAll('dialog').forEach(dialog => {
   dialog.addEventListener('close', () => { dialog.querySelector('.dialog-message').hidden = true; });

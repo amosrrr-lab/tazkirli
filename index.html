@@ -15,6 +15,7 @@
   <div class="controls">
     <time id="clock" dir="ltr"></time>
     <button type="button" class="ghost" id="account-button">חיבור מכשירים</button>
+    <button type="button" class="ghost" id="participants-button">בני הבית</button>
     <a class="mode-link" id="mode-link" href="?mode=control">שליטה מהטלפון</a>
     <button type="button" class="ghost" id="layout-button">התאמת תצוגה</button>
     <button type="button" id="add-event" hidden>＋ הודעה</button>
@@ -55,8 +56,16 @@
   <div id="auth-fields"><label>כתובת מייל<input type="email" name="email" autocomplete="email" required dir="ltr"></label><label>סיסמה<input type="password" name="password" autocomplete="current-password" minlength="8" required dir="ltr"></label>
   <div class="fields"><button value="signin">התחברות</button><button value="signup" class="ghost dark">פתיחת חשבון</button></div></div>
   <button type="button" id="signout" hidden>ניתוק המכשיר</button>
-  <div class="members"><label>שם לעמודה אישית<input name="member" maxlength="40" placeholder="למשל יובל"></label><button type="button" class="ghost dark" id="add-member">הוספת עמודה</button></div>
 </form></dialog>
+<dialog id="participants-dialog">
+  <div class="dialog-title"><h2>בני הבית</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
+  <p class="dialog-message" role="status" hidden></p>
+  <form id="participant-form">
+    <label><span id="participant-label">שם משתתף חדש</span><input name="member" maxlength="40" placeholder="למשל יובל" required></label>
+    <div class="fields"><button id="participant-save">הוספת משתתף</button><button type="button" class="ghost dark" id="cancel-participant-edit" hidden>ביטול שינוי שם</button></div>
+  </form>
+  <ul id="participant-list"></ul>
+</dialog>
 <dialog id="layout-dialog">
   <div class="dialog-title"><h2>התאמת מסך המקרר</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
   <p class="dialog-message" role="status" hidden></p>
