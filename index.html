@@ -34,6 +34,7 @@
     <button type="button" id="add-event">＋ הוספת הודעה</button>
     <button type="button" class="birthday-button" id="add-birthday">＋ הוספת יום הולדת</button>
     <button type="button" class="ghost dark" id="calendar-button">יומן Google</button>
+    <button type="button" class="ghost dark" id="sms-button">קליטה מ־SMS</button>
   </div>
   <section class="birthday-today" id="birthday-today" aria-label="ימי הולדת היום" hidden>
     <div id="birthday-greetings"></div>
@@ -125,6 +126,32 @@
     <button type="button" class="ghost dark" id="calendar-refresh">רענון</button>
     <button type="button" class="ghost dark" id="calendar-disconnect">ניתוק היומן</button>
   </div>
+</dialog>
+<dialog id="sms-dialog">
+  <div class="dialog-title"><h2>קליטה מ־SMS</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
+  <p class="dialog-message" role="status" hidden></p>
+  <p id="sms-status" aria-live="polite"></p>
+  <button type="button" id="sms-signin" hidden>התחברות ללוח המשפחתי</button>
+  <div class="fields" id="sms-actions" hidden>
+    <button type="button" id="sms-key">יצירת מפתח לטלפון</button>
+    <button type="button" id="sms-disconnect" class="ghost dark" hidden>ניתוק SMS</button>
+  </div>
+  <p id="sms-secret-hint" hidden>המפתח מיועד לטלפון שלך. הוא מאפשר להוסיף תורי משרד התחבורה ללוח.</p>
+  <details id="sms-instructions" hidden>
+    <summary>הגדרה חד־פעמית ב־Tasker באנדרואיד</summary>
+    <ol>
+      <li>בחרו <bdi>Event → Phone → Received Text</bdi>, סוג <bdi>SMS</bdi>. בשדה <bdi>Sender</bdi> בחרו את השולח המדויק שמופיע בהודעת התור.</li>
+      <li>הוסיפו פעולה <bdi>Variable Set</bdi>. הגדירו שם <bdi>%appointment_sms</bdi> וערך <bdi>%SMSRB</bdi>.</li>
+      <li>הוסיפו פעולה <bdi>JavaScriptlet</bdi> והדביקו את הקוד למטה. הקוד מחלץ את התאריך והשעה בטלפון.</li>
+      <li>הוסיפו פעולה <bdi>HTTP Request</bdi> מסוג <bdi>POST</bdi>. מלאו את הכתובת והכותרות למטה. בשדה <bdi>Body</bdi> הזינו <bdi>%appointment_json</bdi>. תחת <bdi>If</bdi> בחרו <bdi>%appointment_ready Equals 1</bdi>.</li>
+    </ol>
+    <label>קוד ל־JavaScriptlet<textarea id="sms-parser" rows="3" dir="ltr" readonly></textarea></label>
+    <button type="button" class="ghost dark" data-copy-sms="sms-parser">העתקת קוד</button>
+    <label>כתובת HTTP<input id="sms-endpoint" dir="ltr" readonly></label>
+    <button type="button" class="ghost dark" data-copy-sms="sms-endpoint">העתקת כתובת</button>
+    <label>כותרות HTTP<textarea id="sms-headers" rows="3" dir="ltr" readonly></textarea></label>
+    <button type="button" class="ghost dark" data-copy-sms="sms-headers">העתקת כותרות</button>
+  </details>
 </dialog>
 </body>
 </html>

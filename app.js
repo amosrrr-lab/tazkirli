@@ -563,6 +563,92 @@ function renderAccount() {
   for (const input of $('#auth-fields').querySelectorAll('input')) input.disabled = Boolean(session) || !cloud;
   $('#signout').hidden = !session;
 }
+// Runs in Tasker on the phone. Only the extracted date and time leave the device.
+function appointmentFromSms(text) {
+  const clean = String(text || '').slice(0,4000)
+    .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ');
+  if (!/(?:משרד התחבורה|משרד הרישוי|go\s*visit)/i.test(clean) ||
+      !/(?:תור|זימון)/.test(clean) ||
+      !/(?:נקבע|נקבעה|נשמר|אישור|תזכורת|מועד|בתאריך)/.test(clean) ||
+      /(?:בוטל[הו]?|נדחה|נדחתה|הוקדם|שונה|עודכן|מועד\s+חדש|קוד\s+אימות)/.test(clean)) return null;
+  const dates = [...new Set((clean.match(/(?:^|[^\d])(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2}))(?!\d)/g) || [])
+    .map(value => value.replace(/^\D+/,'')))];
+  const times = [...new Set((clean.match(/(?:^|[^\d:])\d{1,2}:\d{2}(?![\d:])/g) || [])
+    .map(value => value.replace(/^\D+/,'')))];
+  if (dates.length !== 1 || times.length !== 1) return null;
+  const numbers = dates[0].split(/[./-]/).map(Number);
+  let [day,month,year] = /^\d{4}-/.test(dates[0]) ? numbers.reverse() : numbers;
+  if (year < 100) year += 2000;
+  const [hour,minute] = times[0].split(':').map(Number);
+  if (year < 2020 || year > 2099 || hour > 23 || minute > 59) return null;
+  const check = new Date(Date.UTC(year,month-1,day));
+  if (check.getUTCMonth() !== month-1 || check.getUTCDate() !== day) return null;
+  const pad = value => String(value).padStart(2,'0');
+  return {action:'import',date:year+'-'+pad(month)+'-'+pad(day),time:pad(hour)+':'+pad(minute)};
+}
+const smsDialog = $('#sms-dialog');
+let smsConnected = false;
+async function smsTask(action) {
+  if (!session) throw Error('יש להתחבר ללוח המשפחתי');
+  return request('/functions/v1/sms-import','POST',{action},await accessToken());
+}
+function showSmsStatus(status) {
+  smsConnected = Boolean(status.connected);
+  $('#sms-actions').hidden = false;
+  $('#sms-disconnect').hidden = !smsConnected;
+  $('#sms-key').textContent = smsConnected ? 'החלפת מפתח לטלפון' : 'יצירת מפתח לטלפון';
+  $('#sms-status').textContent = status.lastReceivedAt ?
+    'SMS נקלט לאחרונה ב־' + new Date(status.lastReceivedAt).toLocaleString('he-IL',{timeZone:'Asia/Jerusalem'}) :
+    smsConnected ? 'המפתח נוצר. ממתינים להודעת התור הראשונה מהטלפון.' :
+    'הקליטה עדיין אינה מוגדרת. אפשר להתחיל עם אישורי תור ממשרד התחבורה.';
+}
+function clearSmsInstructions() {
+  for (const id of ['sms-parser','sms-endpoint','sms-headers']) $('#'+id).value = '';
+  $('#sms-instructions').open = false;
+  $('#sms-instructions').hidden = true;
+  $('#sms-secret-hint').hidden = true;
+}
+$('#sms-button').addEventListener('click',() => {
+  clearSmsInstructions();
+  $('#sms-actions').hidden = true;
+  $('#sms-signin').hidden = Boolean(session);
+  $('#sms-status').textContent = session ? 'בודק את חיבור ה־SMS…' : 'יש להתחבר ללוח המשפחתי כדי לקשר טלפון.';
+  smsDialog.showModal();
+  if (session) submit(smsDialog,async () => showSmsStatus(await smsTask('status')));
+});
+$('#sms-signin').addEventListener('click',() => {
+  smsDialog.close();
+  $('#account-button').click();
+});
+$('#sms-key').addEventListener('click',() => {
+  if (smsConnected && !window.confirm('להחליף את המפתח? הטלפון יצטרך את המפתח החדש.')) return;
+  submit(smsDialog,async () => {
+    const status = await smsTask('rotate');
+    showSmsStatus(status);
+    $('#sms-parser').value = appointmentFromSms.toString() + '\n\n' +
+      'const appointment = appointmentFromSms(typeof appointment_sms === "string" ? appointment_sms : "");\n' +
+      'setLocal("appointment_ready", appointment ? "1" : "0");\n' +
+      'setLocal("appointment_json", appointment ? JSON.stringify(appointment) : "");';
+    $('#sms-endpoint').value = config.url + '/functions/v1/sms-import';
+    $('#sms-headers').value = 'Content-Type: application/json\napikey: ' + config.key +
+      '\nAuthorization: Bearer ' + status.key;
+    $('#sms-secret-hint').hidden = false;
+    $('#sms-instructions').hidden = false;
+    $('#sms-instructions').open = true;
+  });
+});
+$('#sms-disconnect').addEventListener('click',() => submit(smsDialog,async () => {
+  showSmsStatus(await smsTask('disconnect'));
+  clearSmsInstructions();
+}));
+for (const button of smsDialog.querySelectorAll('[data-copy-sms]')) {
+  button.addEventListener('click',async () => {
+    const field = $('#'+button.dataset.copySms);
+    try { await navigator.clipboard.writeText(field.value); message('הועתק'); }
+    catch { field.select(); message('הטקסט סומן. בחרו העתקה בתפריט הטלפון.'); }
+  });
+}
+smsDialog.addEventListener('close',clearSmsInstructions);
 $('#account-button').addEventListener('click',() => { renderAccount(); $('#account-dialog').showModal(); });
 $('#account-form').addEventListener('submit',event => {
   event.preventDefault();
