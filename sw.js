@@ -1,5 +1,5 @@
 'use strict';
-const cacheName = 'tazkirli-shell-v1';
+const cacheName = 'tazkirli-shell-v2';
 const root = new URL(self.registration.scope);
 const files = ['index.html','app.js','style.css','config.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 const urls = new Set(files.map(path => new URL(path,root).href));

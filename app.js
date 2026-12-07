@@ -20,6 +20,7 @@ let calendarRows = [];
 let calendarRefreshing = false;
 let calendarNextAttempt = 0;
 let installPrompt;
+let pendingWrites = 0;
 let refreshing, renderingDay, noticeTimer, mutationVersion = 0;
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
@@ -223,12 +224,18 @@ async function request(path, method = 'GET', body, token, prefer) {
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body) headers['Content-Type'] = 'application/json';
   if (prefer) headers.Prefer = prefer;
-  const response = await fetch(config.url + path,{method,headers,body:body ? JSON.stringify(body) : undefined,cache:'no-store'});
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.msg || error.message || 'לא הצלחנו להתחבר ללוח המשפחתי');
+  const writes = method !== 'GET';
+  if (writes) pendingWrites++;
+  try {
+    const response = await fetch(config.url + path,{method,headers,body:body ? JSON.stringify(body) : undefined,cache:'no-store'});
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.msg || error.message || 'לא הצלחנו להתחבר ללוח המשפחתי');
+    }
+    return response.status === 204 ? null : await response.json();
+  } finally {
+    if (writes) pendingWrites--;
   }
-  return response.status === 204 ? null : response.json();
 }
 function setSession(next) {
   store(authKey,next);
@@ -665,8 +672,66 @@ $('#install-button').addEventListener('click',async () => {
   }
   $('#install-dialog').showModal();
 });
-if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+function watchForAppUpdates() {
+  if (!window.isSecureContext || !['https:','http:'].includes(window.location.protocol)) return;
+
+  const assets = ['index.html','app.js','config.js','style.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png'];
+  let currentRelease;
+  let checking = false;
+  let updatePending = false;
+  let reloading = false;
+  let registration;
+  const worker = navigator.serviceWorker;
+  if (worker) {
+    let hadController = Boolean(worker.controller);
+    worker.addEventListener('controllerchange',() => {
+      if (hadController) updatePending = true;
+      hadController = Boolean(worker.controller);
+      reloadWhenReady();
+    });
+    worker.register('./sw.js',{updateViaCache:'none'}).then(result => {
+      registration = result;
+    }).catch(() => {});
+  }
+
+  function reloadWhenReady() {
+    if (reloading || !updatePending || document.hidden || navigator.onLine === false) return;
+    // Preserve anything typed into a form and any save still in flight.
+    if (pendingWrites || $('dialog[open]') || $('#shopping-form input').value.trim()) return;
+    reloading = true;
+    window.location.reload();
+  }
+
+  async function checkForRelease() {
+    if (checking || reloading || document.hidden || navigator.onLine === false) return;
+    if (updatePending) { reloadWhenReady(); return; }
+    checking = true;
+    registration?.update().catch(() => {});
+    try {
+      const releases = await Promise.all(assets.map(async asset => {
+        const url = new URL(asset,window.location.href);
+        const response = await fetch(url,{method:'HEAD',cache:'no-store',signal:AbortSignal.timeout(10000)});
+        if (!response.ok) throw new Error('Release files are temporarily unavailable');
+        const tag = response.headers.get('etag');
+        const modified = response.headers.get('last-modified');
+        const length = response.headers.get('content-length');
+        if (tag) return tag;
+        if (modified && length) return modified+'/'+length;
+        throw new Error('This host does not provide a release identifier');
+      }));
+      const release = JSON.stringify(releases);
+      updatePending = updatePending || Boolean(currentRelease && currentRelease !== release);
+      currentRelease = release;
+      reloadWhenReady();
+    } catch { /* Keep the current screen during a connectivity or publishing interruption. */ }
+    finally { checking = false; }
+  }
+
+  checkForRelease();
+  window.addEventListener('online',checkForRelease);
+  document.addEventListener('visibilitychange',checkForRelease);
+  setInterval(checkForRelease,60_000);
+  setInterval(reloadWhenReady,4_000);
 }
 
 document.querySelectorAll('dialog').forEach(dialog => {
@@ -700,6 +765,7 @@ if (controlMode) {
 }
 applyLayout();
 render();
+watchForAppUpdates();
 sync();
 setInterval(updateClock,15000);
 setInterval(sync,8000);
