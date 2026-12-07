@@ -119,7 +119,7 @@ function orderedMembers() {
 function applyLayout() {
   if (controlMode) return;
   $('#shopping-panel').hidden = !layout.shopping;
-  $('#board-footer').hidden = !layout.week;
+  $('#board-notices').hidden = !layout.week;
   $('#sidebar').hidden = !layout.shopping;
   document.body.classList.toggle('without-sidebar', $('#sidebar').hidden);
   $('#people').classList.toggle('stacked',layout.style === 'list');
@@ -194,10 +194,10 @@ function render() {
     }
     peopleSection.append(card);
   }
-  const strip = $('#upcoming');
   const upcoming = scheduled.filter(x => lane(x,today) === 'upcoming');
-  strip.replaceChildren(...(upcoming.length ? upcoming.map(x => node('span',
-    [displayDate.format(dateObject(x.event_date)), x.event_time?.slice(0,5), x.recipient, x.title].filter(Boolean).join(' · '))) : [node('span','אין כרגע הודעות נוספות')]));
+  renderNotices(upcoming.map(entry => [
+    displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),entry.recipient,entry.title
+  ].filter(Boolean).join(' · ')));
   if (controlMode) {
     const future = scheduled.filter(entry => entry.event_date >= today);
     const eventItem = entry => editableEntry(entry,[
@@ -236,6 +236,47 @@ function updateClock() {
   $('#clock').textContent = clock.format(new Date());
   $('#date-label').textContent = displayDate.format(dateObject(dayNow()));
   if (renderingDay && renderingDay !== dayNow()) render();
+}
+let noticeLabels = [];
+let noticeFrame;
+function renderNotices(labels) {
+  if (JSON.stringify(labels) === JSON.stringify(noticeLabels) && $('#upcoming').firstChild) return;
+  noticeLabels = labels;
+  refreshNoticeLoop();
+}
+function refreshNoticeLoop() {
+  if (noticeFrame) return;
+  noticeFrame = requestAnimationFrame(() => {
+    noticeFrame = 0;
+    const strip = $('#upcoming');
+    const group = node('div','','notice-group');
+    const labels = noticeLabels.length ? noticeLabels : ['אין כרגע הודעות נוספות'];
+    const items = labels.map(label => node('span',label));
+    group.append(...items);
+    const track = node('div','','notice-track');
+    track.append(group);
+    strip.replaceChildren(track);
+
+    const viewport = strip.clientWidth;
+    const groupWidth = group.getBoundingClientRect().width;
+    if (!noticeLabels.length || !viewport || !groupWidth || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const repeats = Math.ceil(viewport / groupWidth);
+    for (let index = 1; index < repeats; index++) {
+      for (const item of items) {
+        const copy = item.cloneNode(true);
+        copy.setAttribute('aria-hidden','true');
+        group.append(copy);
+      }
+    }
+    const duplicate = group.cloneNode(true);
+    duplicate.setAttribute('aria-hidden','true');
+    track.append(duplicate);
+    const distance = group.getBoundingClientRect().width;
+    track.style.setProperty('--notice-distance',distance + 'px');
+    track.style.setProperty('--notice-duration',distance / 42 + 's');
+    track.classList.add('running');
+  });
 }
 async function request(path, method = 'GET', body, token, prefer) {
   const headers = {apikey:config.key};
@@ -865,7 +906,7 @@ if (controlMode) {
   $('#management').hidden = false;
   $('#birthday-management').hidden = false;
   $('#people').hidden = true;
-  $('#board-footer').hidden = true;
+  $('#board-notices').hidden = true;
 }
 applyLayout();
 render();
@@ -877,12 +918,9 @@ refreshCalendar();
 setInterval(refreshCalendar,60*1000);
 document.addEventListener('visibilitychange',() => { if (!document.hidden) {updateClock(); sync(); refreshCalendar();} });
 
-const upcomingStrip = $('#upcoming');
-setInterval(() => {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || upcomingStrip.matches(':hover')) return;
-  const extraWidth = upcomingStrip.scrollWidth - upcomingStrip.clientWidth;
-  if (extraWidth < 2) return;
-  const next = Math.abs(upcomingStrip.scrollLeft) >= extraWidth - 2 ? 0 :
-    Math.max(-extraWidth, upcomingStrip.scrollLeft - upcomingStrip.clientWidth * 0.8);
-  upcomingStrip.scrollTo({left:next,behavior:'smooth'});
-},5500);
+if (!controlMode) {
+  const noticeStrip = $('#upcoming');
+  if ('ResizeObserver' in window) new ResizeObserver(refreshNoticeLoop).observe(noticeStrip);
+  else window.addEventListener('resize',refreshNoticeLoop);
+  window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',refreshNoticeLoop);
+}

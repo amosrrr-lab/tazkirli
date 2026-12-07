@@ -24,6 +24,9 @@
     <button type="button" class="ghost" id="install-button">התקנה בטלפון</button>
   </div>
 </header>
+<section id="board-notices" aria-label="הודעות בלוח">
+  <b>בהמשך השבוע</b><div id="upcoming" aria-label="הודעות קרובות"></div>
+</section>
 <main>
   <section class="intro"><div><h1 id="view-title">מה קורה בבית?</h1><p id="view-subtitle">היום ומחר, במבט אחד</p></div><span id="sync-status" aria-live="polite">שמירה במכשיר הזה</span></section>
   <div id="alert" role="status" hidden></div>
@@ -48,9 +51,6 @@
     </aside>
   </div>
 </main>
-<footer id="board-footer">
-  <b>בהמשך השבוע</b><div id="upcoming" aria-label="הודעות קרובות"></div>
-</footer>
 <dialog id="event-dialog"><form id="event-form">
   <div class="dialog-title"><h2 id="event-heading">הודעה חדשה</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
   <p class="dialog-message" role="status" hidden></p>

@@ -127,8 +127,8 @@ h3 { font-size: 1.05rem; margin-block-start: .7rem; }
 #voice-event { justify-self: start; margin-block: .15rem; }
 .order-actions { flex: none; display: flex; flex-wrap: wrap; gap: .3rem; }
 .order-actions button { padding-inline: .57rem; font-size: .85rem; }
-footer {
-  margin: 0 clamp(1rem, 4vw, 3.35rem) 1rem;
+#board-notices {
+  margin: .75rem clamp(1rem, 4vw, 3.35rem) 0;
   display: flex;
   align-items: center;
   gap: .8rem;
@@ -136,8 +136,12 @@ footer {
   background: #e8defa;
   border-radius: 1.65rem;
 }
-footer > b { flex: none; }
-#upcoming { display: flex; gap: .45rem; overflow: auto; scrollbar-width: thin; white-space: nowrap; }
+#board-notices > b { flex: none; }
+#upcoming { min-width: 0; width: 100%; overflow: hidden; white-space: nowrap; }
+.notice-track, .notice-group { display: flex; width: max-content; }
+.notice-group { flex: none; gap: .6rem; padding-inline-end: .6rem; }
+.notice-track.running { animation: notice-loop var(--notice-duration) linear infinite; }
+@keyframes notice-loop { to { transform: translateX(var(--notice-distance)); } }
 #upcoming span { padding: .25rem .66rem; border-radius: 999px; background: #fcf9ff; }
 #alert, .dialog-message { padding: .52rem .75rem; border-radius: .9rem; background: #fff0d3; color: #643b25; }
 #alert { margin-block-end: .65rem; }
@@ -180,10 +184,51 @@ textarea { resize: vertical; }
   header { align-items: flex-start; flex-wrap: wrap; }
   .layout { grid-template-columns: minmax(0, 1fr); }
   .person { min-height: 8.5rem; }
-  footer { align-items: start; flex-direction: column; gap: .25rem; }
+  #board-notices { align-items: start; flex-direction: column; gap: .25rem; }
   #upcoming { max-width: 100%; }
 }
-@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+@media (min-width: 721px) and (orientation: landscape) {
+  body:not(.control-mode) {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  body:not(.control-mode) > :is(header, #board-notices) { flex: none; }
+  body:not(.control-mode) > main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    padding-block: clamp(.6rem, 2.5vh, 1.4rem);
+  }
+  body:not(.control-mode) main > :not(.layout) { flex: none; }
+  body:not(.control-mode) .layout {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  body:not(.control-mode) .people {
+    align-content: start;
+    overflow-y: auto;
+  }
+  body:not(.control-mode) :is(.sidebar, .shopping) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  body:not(.control-mode) #shopping-list {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+  #upcoming { overflow-x: auto; }
+  .notice-track.running { animation: none; }
+}
 
 #participant-form { margin-block-start: .85rem; }
 #participant-list { list-style: none; padding: 0; margin: .8rem 0 0; }
