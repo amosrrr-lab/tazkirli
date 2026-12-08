@@ -248,7 +248,8 @@ textarea { resize: vertical; }
 .birthday-greeting p { margin: .22rem 0 0; color: #6c3d56; }
 .birthday-icon { font-size: 2rem; line-height: 1; }
 .event-fields { display: grid; gap: .62rem; }
-.message-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.message-sources { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.message-sources button { padding-inline: .35rem; }
 .message-sources button[aria-expanded="true"] { border-color: var(--accent); background: #e8dcff; }
 
 #calendar-dialog #calendar-form { margin-block: .65rem; }

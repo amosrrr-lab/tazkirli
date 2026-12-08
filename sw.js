@@ -1,5 +1,5 @@
 'use strict';
-const cacheName = 'tazkirli-shell-v3';
+const cacheName = 'tazkirli-shell-v4';
 const root = new URL(self.registration.scope);
 const shell = new URL('index.html',root);
 const share = new URL('share',root);
