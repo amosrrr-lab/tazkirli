@@ -48,6 +48,8 @@ header {
 }
 header p, .intro p { color: var(--muted); margin: .3rem 0 0; }
 .controls, .fields { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+#add-event { display: none; flex: none; }
+.control-mode #add-event { display: inline-block; }
 .controls time {
   margin-inline-end: .45rem;
   font-size: clamp(1.6rem, 4vw, 2.85rem);
@@ -181,7 +183,9 @@ textarea { resize: vertical; }
 #layout-dialog legend { font-weight: 700; }
 [hidden] { display: none !important; }
 @media (max-width: 720px) {
-  header { align-items: flex-start; flex-wrap: wrap; }
+  header { align-items: flex-start; flex-wrap: wrap; gap: .65rem .45rem; }
+  header .controls { flex-basis: 100%; }
+  #add-event { display: inline-block; }
   .layout { grid-template-columns: minmax(0, 1fr); }
   .person { min-height: 8.5rem; }
   #board-notices { align-items: start; flex-direction: column; gap: .25rem; }
@@ -244,8 +248,8 @@ textarea { resize: vertical; }
 .birthday-greeting p { margin: .22rem 0 0; color: #6c3d56; }
 .birthday-icon { font-size: 2rem; line-height: 1; }
 .event-fields { display: grid; gap: .62rem; }
-.event-fields summary { cursor: pointer; color: var(--accent-deep); font-weight: 700; }
-.event-fields details > :not(summary) { margin-block-start: .45rem; }
+.message-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.message-sources button[aria-expanded="true"] { border-color: var(--accent); background: #e8dcff; }
 
 #calendar-dialog #calendar-form { margin-block: .65rem; }
 #calendar-dialog #calendar-form p { margin: .1rem 0; }

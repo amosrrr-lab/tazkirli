@@ -1,7 +1,8 @@
 'use strict';
 const $ = selector => document.querySelector(selector);
 const config = window.FRIDGE_CONFIG;
-const controlMode = new URLSearchParams(window.location.search).get('mode') === 'control';
+const sharedMessage = document.getElementById('shared-message');
+const controlMode = Boolean(sharedMessage) || new URLSearchParams(window.location.search).get('mode') === 'control';
 const storageKey = 'fridge-board-v1';
 const authKey = 'fridge-board-auth-v1';
 const layoutKey = 'fridge-board-layout-v1';
@@ -424,6 +425,7 @@ function updateEventLabels() {
   eventForm.elements.title.placeholder = editingBirthday ? 'למשל יובל' : 'למשל אסיפת הורים';
   $('#save-event').textContent = editingBirthday ? 'שמירת יום הולדת' : 'שמירת הודעה';
   $('#message-fields').hidden = editingBirthday;
+  $('#message-sources').hidden = editingBirthday;
   $('#birthday-fields').hidden = !editingBirthday;
   for (const field of $('#message-fields').querySelectorAll('input,textarea,select')) field.disabled = editingBirthday;
   for (const field of $('#birthday-fields').querySelectorAll('input,select')) field.disabled = !editingBirthday;
@@ -436,8 +438,17 @@ function populateRecipients(selected) {
   }));
   select.value = selected === 'כולם' || names.includes(selected) ? selected : names[0] ?? 'כולם';
 }
+const pasteButtons = [...document.querySelectorAll('[data-paste-source]')];
+function setPasteSource(source = '') {
+  $('#paste-fields').hidden = !source;
+  if (source) $('#paste-label').textContent = 'טקסט ההודעה ' + source;
+  for (const button of pasteButtons) {
+    button.setAttribute('aria-expanded',String(button.dataset.pasteSource === source));
+  }
+}
 function openEditor(entry = null, birthday = false) {
   eventForm.reset();
+  setPasteSource();
   editingId = entry?.id ?? null;
   populateRecipients(entry?.recipient);
   const date = entry?.event_date ?? plusDays(dayNow(),1);
@@ -455,15 +466,31 @@ function openEditor(entry = null, birthday = false) {
 }
 $('#add-event').addEventListener('click', () => openEditor());
 $('#add-birthday').addEventListener('click', () => openEditor(null,true));
-function fillMessageFromText(text) {
+function fillMessageFromText(text,{imported = false} = {}) {
   const parsed = parseMessage(text,dayNow());
+  if (!parsed.title) {
+    if (imported) message('הדביקו את טקסט ההודעה תחילה');
+    return;
+  }
   if (parsed.title) eventForm.elements.title.value = parsed.title;
-  if (parsed.date) eventForm.elements.date.value = parsed.date;
-  if (parsed.time) eventForm.elements.time.value = parsed.time;
+  if (parsed.date || imported) eventForm.elements.date.value = parsed.date ?? '';
+  if (parsed.time || imported) eventForm.elements.time.value = parsed.time;
   const matches = people().filter(person => parsed.title.includes(person));
   if (matches.length === 1) eventForm.elements.person.value = matches[0];
 }
-$('#suggest').addEventListener('click',() => fillMessageFromText(eventForm.elements.pasted.value));
+$('#suggest').addEventListener('click',() => fillMessageFromText(eventForm.elements.pasted.value,{imported:true}));
+for (const button of pasteButtons) {
+  button.addEventListener('click',() => {
+    stopVoice();
+    setPasteSource(button.dataset.pasteSource);
+    eventForm.elements.pasted.focus();
+  });
+}
+$('#manual-event').addEventListener('click',() => {
+  stopVoice();
+  setPasteSource();
+  eventForm.elements.title.focus();
+});
 function stopVoice() {
   if (!activeVoice) return;
   const {recognition, button} = activeVoice;
@@ -512,7 +539,10 @@ function dictate(button, fill) {
   try { recognition.start(); }
   catch { finish('ההכתבה לא התחילה. אפשר להשתמש במיקרופון של המקלדת.'); }
 }
-$('#voice-event').addEventListener('click',event => dictate(event.currentTarget,fillMessageFromText));
+$('#voice-event').addEventListener('click',event => {
+  setPasteSource();
+  dictate(event.currentTarget,fillMessageFromText);
+});
 $('#voice-shopping').addEventListener('click',event => dictate(event.currentTarget,transcript => {
   const input = $('#shopping-form').elements.product;
   input.value = transcript.slice(0,input.maxLength);
@@ -561,6 +591,7 @@ function renderAccount() {
   $('#account-info').textContent = session ? 'מחובר ללוח המשפחתי. במכשיר השני מתחברים לאותו חשבון.' : cloud ? 'כדי לראות את אותו לוח בטלפון ובטאבלט, התחברו בשניהם עם אותו חשבון משפחתי.' : 'מצב הדגמה מקומי. אפשר לבדוק את הלוח במכשיר הזה.';
   $('#auth-fields').hidden = Boolean(session) || !cloud;
   for (const input of $('#auth-fields').querySelectorAll('input')) input.disabled = Boolean(session) || !cloud;
+  $('#sms-button').hidden = !session;
   $('#signout').hidden = !session;
 }
 // Runs in Tasker on the phone. Only the extracted date and time leave the device.
@@ -609,6 +640,7 @@ function clearSmsInstructions() {
   $('#sms-secret-hint').hidden = true;
 }
 $('#sms-button').addEventListener('click',() => {
+  $('#account-dialog').close();
   clearSmsInstructions();
   $('#sms-actions').hidden = true;
   $('#sms-signin').hidden = Boolean(session);
@@ -993,6 +1025,15 @@ if (controlMode) {
   $('#birthday-management').hidden = false;
   $('#people').hidden = true;
   $('#board-notices').hidden = true;
+}
+if (sharedMessage) {
+  const text = decodeURIComponent(sharedMessage.content);
+  sharedMessage.remove();
+  history.replaceState(null,'','./?mode=control');
+  openEditor();
+  setPasteSource('ששותפה');
+  eventForm.elements.pasted.value = text;
+  fillMessageFromText(text,{imported:true});
 }
 applyLayout();
 render();
