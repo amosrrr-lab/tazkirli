@@ -222,6 +222,17 @@ function renderMemberOrder(focusKey) {
   if (focus && !focus.disabled) focus.focus();
   else if (focusKey) $('#layout-style').focus();
 }
+const cardDialog = $('#card-dialog');
+let cardRecipient = null;
+function renderCardDialog(scheduled, today) {
+  $('#card-heading').textContent = cardRecipient === 'כולם' ? 'הכרטיס לכולם' : cardRecipient;
+  $('#rename-card').hidden = cardRecipient === 'כולם' || !members().includes(cardRecipient);
+  const entries = scheduled.filter(entry => entry.recipient === cardRecipient && entry.event_date >= today);
+  $('#card-messages').replaceChildren(...(entries.length ? entries.map(entry => editableEntry(entry,[
+    displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),
+    entry.google ? 'יומן Google' : entry.urgent ? 'חשוב' : ''
+  ],{allowDelete:false})) : [node('li','אין הודעות קרובות בכרטיס הזה','empty')]));
+}
 function render() {
   const today = dayNow();
   renderingDay = today;
@@ -243,6 +254,7 @@ function render() {
     return card;
   }));
   const peopleSection = $('#people');
+  const focusedCard = peopleSection.contains(document.activeElement) ? document.activeElement.dataset.recipient : null;
   peopleSection.replaceChildren();
   const palette = members();
   const daily = scheduled.filter(entry => entry.event_date === today ||
@@ -262,7 +274,22 @@ function render() {
       event.append(node('strong',entry.title),node('span', [entry.urgent ? 'חשוב' : '',when,entry.event_time?.slice(0,5)].filter(Boolean).join(' · ')));
       card.append(event);
     }
+    const editCard = node('button','','person-edit');
+    editCard.type = 'button';
+    editCard.dataset.recipient = person;
+    editCard.setAttribute('aria-label','עריכת הכרטיס של ' + (shared ? 'כולם' : person));
+    editCard.setAttribute('aria-haspopup','dialog');
+    const editLabel = node('span','עריכה');
+    editLabel.setAttribute('aria-hidden','true');
+    editCard.append(editLabel);
+    editCard.addEventListener('click',() => {
+      cardRecipient = person;
+      renderCardDialog(scheduled,today);
+      cardDialog.showModal();
+    });
+    card.append(editCard);
     peopleSection.append(card);
+    if (person === focusedCard) editCard.focus({preventScroll:true});
   }
   const weekEnd = plusDays(today,6);
   const upcoming = scheduled.filter(entry => entry.event_date > today && entry.event_date <= weekEnd);
@@ -285,6 +312,7 @@ function render() {
     $('#birthdays-list').replaceChildren(...birthdayEntries);
   }
   if ($('#participants-dialog').open) renderParticipants();
+  if (cardDialog.open) renderCardDialog(scheduled,today);
   const list = $('#shopping-list');
   list.replaceChildren(...rows.filter(x => x.kind === 'shopping').map(item => {
     const input = node('input');
@@ -453,7 +481,7 @@ const eventForm = $('#event-form');
 let editingId = null;
 let editingBirthday = false;
 let activeVoice;
-function editableEntry(entry, metadata) {
+function editableEntry(entry, metadata, {allowDelete = true} = {}) {
   const item = node('li');
   const detail = node('div');
   detail.append(node('strong',entry.title),node('span',metadata.filter(Boolean).join(' · ')));
@@ -465,7 +493,7 @@ function editableEntry(entry, metadata) {
     edit.setAttribute('aria-label','עריכת ' + entry.title);
     edit.addEventListener('click',() => openEditor(entry));
     actions.append(edit);
-    if (!entry.annual) {
+    if (!entry.annual && allowDelete) {
       const remove = node('button','מחיקה','ghost delete-message');
       remove.type = 'button';
       remove.setAttribute('aria-label','מחיקת ' + entry.title);
@@ -623,6 +651,7 @@ $('#voice-shopping').addEventListener('click',event => dictate(event.currentTarg
 }));
 $('#event-dialog').addEventListener('close',() => {
   if (activeVoice?.button === $('#voice-event')) stopVoice();
+  if (cardDialog.open && !cardDialog.contains(document.activeElement)) cardDialog.querySelector('.close').focus();
 });
 eventForm.addEventListener('submit', event => {
   event.preventDefault();
@@ -889,10 +918,18 @@ async function changeParticipant(action, name, rawNextName) {
     renderParticipants();
   }
 }
-$('#participants-button').addEventListener('click',() => {
-  editParticipant();
+function openParticipants(name = null) {
+  editParticipant(name);
   renderParticipants();
   $('#participants-dialog').showModal();
+  if (name) participantForm.elements.member.focus();
+}
+$('#participants-button').addEventListener('click',() => openParticipants());
+$('#rename-card').addEventListener('click',() => {
+  const name = cardRecipient;
+  if (!members().includes(name)) return;
+  cardDialog.close();
+  openParticipants(name);
 });
 $('#cancel-participant-edit').addEventListener('click',() => editParticipant());
 participantForm.addEventListener('submit',event => {

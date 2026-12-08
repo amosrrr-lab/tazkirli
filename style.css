@@ -102,9 +102,20 @@ h3 { font-size: 1.05rem; margin-block-start: .7rem; }
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
 }
-.person { min-height: 13.5rem; background: var(--person, #f2e9ff); }
+.person { position: relative; min-height: 13.5rem; background: var(--person, #f2e9ff); }
 .people.stacked .person { min-height: 0; }
-.person h2 { margin: .1rem 0 .7rem; }
+.person h2 { margin: .1rem 0 .7rem; padding-inline-end: 2.85rem; }
+.person-edit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--accent-deep);
+}
+.person-edit:hover { background: #ffffff29; }
+.person-edit span { position: absolute; inset-block-start: 1.25rem; inset-inline-end: .9rem; font-size: .82rem; }
+#card-messages strong { overflow-wrap: anywhere; }
 .person.tone-0 { --person: #eee4ff; }
 .person.tone-1 { --person: #dcf7ee; }
 .person.tone-2 { --person: #ffede2; }

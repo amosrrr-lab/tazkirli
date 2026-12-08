@@ -97,6 +97,12 @@
   </form>
   <ul id="participant-list"></ul>
 </dialog>
+<dialog id="card-dialog" aria-labelledby="card-heading">
+  <div class="dialog-title"><h2 id="card-heading"></h2><button type="button" class="close" aria-label="סגירה">×</button></div>
+  <p class="dialog-message" role="status" hidden></p>
+  <button type="button" id="rename-card" class="ghost dark" hidden>שינוי שם הכרטיס</button>
+  <ul id="card-messages" class="message-list" aria-label="הודעות בכרטיס"></ul>
+</dialog>
 <dialog id="layout-dialog">
   <div class="dialog-title"><h2>התאמת מסך המקרר</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
   <p class="dialog-message" role="status" hidden></p>
