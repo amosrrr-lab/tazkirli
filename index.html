@@ -55,14 +55,12 @@
   <div class="dialog-title"><h2 id="event-heading">הודעה חדשה</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
   <p class="dialog-message" role="status" hidden></p>
   <div class="message-sources" id="message-sources" role="group" aria-label="דרך הוספת ההודעה">
-    <button type="button" class="ghost dark" data-paste-source="מוואטסאפ" aria-controls="paste-fields" aria-expanded="false">מוואטסאפ</button>
-    <button type="button" class="ghost dark" data-paste-source="מ־SMS" aria-controls="paste-fields" aria-expanded="false">מ־SMS</button>
+    <button type="button" class="ghost dark" id="paste-event" aria-controls="paste-fields" aria-expanded="false">הדבקת הודעה</button>
     <button type="button" class="ghost dark voice" id="voice-event" aria-label="הכתבת הודעה" aria-pressed="false">🎙 <span>הכתבה</span></button>
     <button type="button" class="ghost dark" id="manual-event">הקלדה</button>
   </div>
   <div id="paste-fields" class="event-fields" hidden>
-    <label><span id="paste-label">טקסט ההודעה</span><textarea name="pasted" rows="3" maxlength="2000"></textarea></label>
-    <button type="button" class="ghost dark" id="suggest">מילוי מהטקסט</button>
+    <label>טקסט ההודעה<textarea name="pasted" rows="3" maxlength="2000"></textarea></label>
   </div>
   <label id="entry-title-label"><span id="entry-title-text">מה קורה?</span><input name="title" required maxlength="200" placeholder="למשל אסיפת הורים"></label>
   <div class="event-fields" id="message-fields">

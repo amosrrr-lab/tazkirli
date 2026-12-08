@@ -13,6 +13,7 @@ const shortDate = new Intl.DateTimeFormat('he-IL', {timeZone:'UTC', weekday:'lon
 const monthDayLabel = new Intl.DateTimeFormat('he-IL', {timeZone:'UTC', month:'long',day:'numeric'});
 const clock = new Intl.DateTimeFormat('he-IL', {timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const weekdays = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+const months = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
 const defaultPeople = ['הורים','ילד/ה 1','ילד/ה 2'];
 let localRows = read(storageKey) || [];
 let session = config.url && config.key ? read(authKey) : null;
@@ -52,42 +53,77 @@ function lane(event, today) {
   if (event.recipient !== 'כולם' && (event.urgent || event.event_date <= plusDays(today,1))) return 'person';
   return event.event_date <= plusDays(today,6) ? 'upcoming' : 'later';
 }
-function parseMessage(text, today) {
-  const normalized = text.trim();
-  const dateMatch = normalized.match(/\b(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2}|\d{4}))?\b/);
-  const timeMatch = normalized.match(/(?:^|\D)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/);
-  let date;
-  if (dateMatch) {
-    const [, day, month, rawYear] = dateMatch;
-    const year = rawYear ? (rawYear.length === 2 ? '20' + rawYear : rawYear) : today.slice(0,4);
-    const candidate = [year,month.padStart(2,'0'),day.padStart(2,'0')].join('-');
-    const parsed = dateObject(candidate);
-    if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0,10) === candidate) date = candidate;
-  } else if (normalized.includes('מחרתיים')) date = plusDays(today,2);
-  else if (normalized.includes('מחר')) date = plusDays(today,1);
-  else if (normalized.includes('היום')) date = today;
-  else {
-    const index = weekdays.findIndex(day => normalized.includes('יום ' + day) || day === 'שבת' && normalized.includes('בשבת'));
-    const short = normalized.match(/יום\s+([א-ש])(?:['׳]|(?=\s|$))/);
-    const weekday = index < 0 && short ? 'אבגדהוש'.indexOf(short[1]) : index;
-    if (weekday >= 0) date = plusDays(today,(weekday-dateObject(today).getUTCDay()+7)%7);
+function dateFromMessageMatch(match, today) {
+  const {iso,day,month,year,dayOfMonth,monthName,monthYear,relative,weekday,shortDay,saturday} = match.groups;
+  if (relative) return plusDays(today,['היום','מחר','מחרתיים'].indexOf(relative));
+  if (weekday || shortDay || saturday) {
+    const index = shortDay ? 'אבגדהוש'.indexOf(shortDay) : weekdays.indexOf(weekday ?? saturday);
+    return plusDays(today,(index-dateObject(today).getUTCDay()+7)%7);
   }
-  let time = timeMatch ? timeMatch[1].padStart(2,'0') + ':' + timeMatch[2] : '';
-  if (!time) {
-    const spokenHours = ['','אחת','שתיים','שלוש','ארבע','חמש','שש','שבע','שמונה','תשע','עשר','אחת עשרה','שתים עשרה'];
-    const spoken = normalized.match(/בשעה\s+(אחת עשרה|שת(?:י|יי)ם עשרה|(?:1\d|2[0-3]|\d)|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר)(?:\s+(וחצי|ורבע))?(?:\s+(בבוקר|בצהריים|אחר הצהריים|בערב|בלילה))?(?=\s|[.,!?]|$)/);
-    if (spoken) {
-      const label = spoken[1].replace(/^שתים$/, 'שתיים').replace(/^שתיים עשרה$/, 'שתים עשרה');
-      let hour = /^\d+$/.test(label) ? Number(label) : spokenHours.indexOf(label);
-      if (hour >= 1 && hour < 12 && spoken[3] && spoken[3] !== 'בבוקר') hour += 12;
-      if (hour === 12 && spoken[3] === 'בלילה') hour = 0;
-      // Bare hours from 1 to 12 can mean either morning or evening.
-      if (hour >= 0 && (spoken[3] || hour > 12 || hour === 0)) {
-        time = String(hour).padStart(2,'0') + (spoken[2] === 'וחצי' ? ':30' : spoken[2] === 'ורבע' ? ':15' : ':00');
-      }
-    }
+  const yearText = year ?? monthYear ?? today.slice(0,4);
+  const fullYear = yearText.length === 2 ? '20' + yearText : yearText;
+  const monthText = month ?? String(months.indexOf(monthName) + 1);
+  const candidate = iso ?? [fullYear,monthText.padStart(2,'0'),(day ?? dayOfMonth).padStart(2,'0')].join('-');
+  const date = dateObject(candidate);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0,10) === candidate ? candidate : '';
+}
+function timeFromMessageMatch(match) {
+  const {hour,minute,spoken,fraction,period} = match.groups;
+  if (hour) return hour.padStart(2,'0') + ':' + minute;
+  const spokenHours = ['','אחת','שתיים','שלוש','ארבע','חמש','שש','שבע','שמונה','תשע','עשר','אחת עשרה','שתים עשרה'];
+  const label = spoken.replace(/^שתים$/, 'שתיים').replace(/^שתיים עשרה$/, 'שתים עשרה');
+  let value = /^\d+$/.test(label) ? Number(label) : spokenHours.indexOf(label);
+  // Without a part of day, an hour from one to twelve is ambiguous.
+  if (value < 0 || !period && value >= 1 && value <= 12) return '';
+  if (value >= 1 && value < 12 && period && period !== 'בבוקר') value += 12;
+  if (value === 12 && (period === 'בלילה' || period === 'בבוקר')) value = 0;
+  return String(value).padStart(2,'0') + (fraction === 'וחצי' ? ':30' : fraction === 'ורבע' ? ':15' : ':00');
+}
+const messageDates = new RegExp([
+  /(?<![\d./])(?:בתאריך\s+|ביום\s+|ב[-־]\s*)?(?:(?<iso>\d{4}-\d{2}-\d{2})|(?<day>\d{1,2})[/.-](?<month>\d{1,2})(?:[/.-](?<year>\d{4}|\d{2}))?)(?!\d|[/.-]\d)/.source,
+  /(?<!\d)(?:בתאריך\s+|ביום\s+|ב[-־]\s*)?(?<dayOfMonth>\d{1,2})\s+ב(?<monthName>ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)(?![א-ת])(?:\s+(?<monthYear>\d{4})(?!\d))?/.source,
+  /(?<![א-ת])(?<relative>מחרתיים|מחר|היום)(?![א-ת])/.source,
+  /(?<![א-ת])(?:ב?יום\s+(?:(?<weekday>ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)|(?<shortDay>[אבגדהוש])['׳]?)(?![א-ת])|ב(?<saturday>שבת)(?![א-ת]))/.source
+].join('|'),'g');
+const messageTimes = new RegExp([
+  /(?<![\d:])(?:(?<![א-ת])(?:בשעה\s+|ב[-־]\s*))?(?<hour>[01]?\d|2[0-3]):(?<minute>[0-5]\d)(?![\d:])/.source,
+  /(?<![א-ת])בשעה\s+(?<spoken>אחת עשרה|שת(?:י|יי)ם עשרה|1\d|2[0-3]|\d|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר)(?:\s+(?<fraction>וחצי|ורבע))?(?:\s+(?<period>בבוקר|בצהריים|אחר הצהריים|בערב|בלילה))?(?=\s|[.,!?]|$)/.source
+].join('|'),'g');
+function parseMessage(text, today, names) {
+  const cleaned = text.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim();
+  // WhatsApp can prefix copied messages with a timestamp and the sender's name.
+  const normalized = cleaned.replace(/^\[[\d/.,:\s\u202f-]+\]\s*[^:\r\n]{1,60}:\s*/,'')
+    .replace(/\s+/g,' ');
+  const dates = [...normalized.matchAll(messageDates)];
+  const times = [...normalized.matchAll(messageTimes)];
+  const dateValues = new Set(dates.map(match => dateFromMessageMatch(match,today)));
+  const timeValues = new Set(times.map(timeFromMessageMatch));
+  const date = dateValues.size === 1 ? [...dateValues][0] : '';
+  const time = timeValues.size === 1 ? [...timeValues][0] : '';
+  const removed = [...(date ? dates : []),...(time ? times : [])];
+  let recipient = 'כולם';
+  const byLength = [...names].sort((a,b) => b.length-a.length);
+  for (const name of byLength) {
+    const label = name.replace(/[.*+?^$[\]{}()|\\]/g,'\\$&');
+    const addressed = normalized.match(new RegExp(
+      '^(?:(?:עבור|לכבוד)\\s+)?' + label +
+      '(?:\\s*[,!;:־–—-]\\s*|\\s+(?=תזכורת|מחר|מחרתיים|היום|ביום|יש\\s|צריך\\s|נא\\s)|$)' +
+      '|(?:^|(?<=\\s))(?:עבור\\s+|מיועד(?:ת)?\\s+ל[־-]?\\s*)' + label + '(?=\\s|[,.:;!?]|$)'
+    ));
+    if (!addressed) continue;
+    recipient = name;
+    removed.push(addressed);
+    break;
   }
-  return {date,time,title:normalized.replace(/\s+/g,' ').slice(0,200)};
+  let title = normalized;
+  for (const match of removed.sort((a,b) => b.index-a.index)) {
+    title = title.slice(0,match.index) + ' ' + title.slice(match.index+match[0].length);
+  }
+  title = title.replace(/\s+/g,' ').replace(/^[\s,.:;־–—-]+/,'')
+    .replace(/^(?:תזכורת|הודעה)\s*[:־–—-]\s*/,'')
+    .replace(/^(?:(?:צריך|צריכה|נא|יש)\s+)(?=ל[א-ת])/,'')
+    .replace(/\s+עד(?=[\s,.!?]*$)/,'').replace(/[\s,.:;!?־–—-]+$/,'').trim();
+  return {date,time,recipient,title:title.slice(0,200)};
 }
 function node(tag, value, className) {
   const el = document.createElement(tag);
@@ -438,17 +474,13 @@ function populateRecipients(selected) {
   }));
   select.value = selected === 'כולם' || names.includes(selected) ? selected : names[0] ?? 'כולם';
 }
-const pasteButtons = [...document.querySelectorAll('[data-paste-source]')];
-function setPasteSource(source = '') {
-  $('#paste-fields').hidden = !source;
-  if (source) $('#paste-label').textContent = 'טקסט ההודעה ' + source;
-  for (const button of pasteButtons) {
-    button.setAttribute('aria-expanded',String(button.dataset.pasteSource === source));
-  }
+function showPasteField(show = false) {
+  $('#paste-fields').hidden = !show;
+  $('#paste-event').setAttribute('aria-expanded',String(show));
 }
 function openEditor(entry = null, birthday = false) {
   eventForm.reset();
-  setPasteSource();
+  showPasteField();
   editingId = entry?.id ?? null;
   populateRecipients(entry?.recipient);
   const date = entry?.event_date ?? plusDays(dayNow(),1);
@@ -466,29 +498,35 @@ function openEditor(entry = null, birthday = false) {
 }
 $('#add-event').addEventListener('click', () => openEditor());
 $('#add-birthday').addEventListener('click', () => openEditor(null,true));
-function fillMessageFromText(text,{imported = false} = {}) {
-  const parsed = parseMessage(text,dayNow());
-  if (!parsed.title) {
-    if (imported) message('הדביקו את טקסט ההודעה תחילה');
-    return;
+function fillMessageFromText(text) {
+  const today = dayNow();
+  const {title,date,time,recipient} = parseMessage(text,today,members());
+  eventForm.elements.title.value = title;
+  eventForm.elements.date.value = date;
+  eventForm.elements.time.value = time;
+  populateRecipients(recipient);
+  if (recipient === 'כולם' && initialMessageSync) {
+    const pasted = eventForm.elements.pasted.value;
+    initialMessageSync.then(() => {
+      const fields = eventForm.elements;
+      if (!$('#event-dialog').open || fields.pasted.value !== pasted ||
+          fields.title.value !== title || fields.person.value !== recipient) return;
+      const updated = parseMessage(text,today,members());
+      if (updated.recipient === 'כולם') return;
+      populateRecipients(updated.recipient);
+      fields.title.value = updated.title;
+    });
   }
-  if (parsed.title) eventForm.elements.title.value = parsed.title;
-  if (parsed.date || imported) eventForm.elements.date.value = parsed.date ?? '';
-  if (parsed.time || imported) eventForm.elements.time.value = parsed.time;
-  const matches = people().filter(person => parsed.title.includes(person));
-  if (matches.length === 1) eventForm.elements.person.value = matches[0];
 }
-$('#suggest').addEventListener('click',() => fillMessageFromText(eventForm.elements.pasted.value,{imported:true}));
-for (const button of pasteButtons) {
-  button.addEventListener('click',() => {
-    stopVoice();
-    setPasteSource(button.dataset.pasteSource);
-    eventForm.elements.pasted.focus();
-  });
-}
+eventForm.elements.pasted.addEventListener('input',event => fillMessageFromText(event.currentTarget.value));
+$('#paste-event').addEventListener('click',() => {
+  stopVoice();
+  showPasteField(true);
+  eventForm.elements.pasted.focus();
+});
 $('#manual-event').addEventListener('click',() => {
   stopVoice();
-  setPasteSource();
+  showPasteField();
   eventForm.elements.title.focus();
 });
 function stopVoice() {
@@ -540,7 +578,7 @@ function dictate(button, fill) {
   catch { finish('ההכתבה לא התחילה. אפשר להשתמש במיקרופון של המקלדת.'); }
 }
 $('#voice-event').addEventListener('click',event => {
-  setPasteSource();
+  showPasteField();
   dictate(event.currentTarget,fillMessageFromText);
 });
 $('#voice-shopping').addEventListener('click',event => dictate(event.currentTarget,transcript => {
@@ -1026,19 +1064,19 @@ if (controlMode) {
   $('#people').hidden = true;
   $('#board-notices').hidden = true;
 }
+let initialMessageSync = session ? sync().finally(() => { initialMessageSync = null; }) : null;
 if (sharedMessage) {
   const text = decodeURIComponent(sharedMessage.content);
   sharedMessage.remove();
   history.replaceState(null,'','./?mode=control');
   openEditor();
-  setPasteSource('ששותפה');
+  showPasteField(true);
   eventForm.elements.pasted.value = text;
-  fillMessageFromText(text,{imported:true});
+  fillMessageFromText(text);
 }
 applyLayout();
 render();
 watchForAppUpdates();
-sync();
 setInterval(updateClock,15000);
 setInterval(sync,8000);
 refreshCalendar();
