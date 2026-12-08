@@ -21,8 +21,9 @@ let localRows = read(storageKey) || [];
 let session = config.url && config.key ? read(authKey) : null;
 let rows = session ? [] : localRows;
 let calendarRows = [];
-let calendarRefreshing = false;
-let calendarNextAttempt = 0;
+const calendarSyncTime = new Intl.DateTimeFormat('he-IL',{
+  timeZone:'Asia/Jerusalem',dateStyle:'short',timeStyle:'short'
+});
 let installPrompt;
 let pendingWrites = 0;
 let refreshing, renderingDay, noticeTimer, mutationVersion = 0;
@@ -233,10 +234,30 @@ function renderCardDialog(scheduled, today) {
     entry.google ? 'יומן Google' : entry.urgent ? 'חשוב' : ''
   ])) : [node('li','אין הודעות קרובות בכרטיס הזה','empty')]));
 }
+function calendarEventKey(entry) {
+  return JSON.stringify([entry.slot,entry.external_id]);
+}
+function openGoogleEvent(entry) {
+  $('#google-event-heading').textContent = entry.title;
+  $('#google-event-when').textContent = [
+    displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5)
+  ].filter(Boolean).join(' · ');
+  const description = $('#google-event-description');
+  description.textContent = entry.description ?? '';
+  description.hidden = !entry.description;
+  $('#google-event-dialog').showModal();
+}
 function render() {
   const today = dayNow();
   renderingDay = today;
-  const events = [...rows.filter(entry => entry.kind === 'event'), ...calendarRows];
+  const uniqueCalendar = new Map();
+  for (const entry of calendarRows) {
+    const key = JSON.stringify([entry.external_id,entry.event_date,entry.event_time]);
+    if (!uniqueCalendar.has(key) || !uniqueCalendar.get(key).description && entry.description) {
+      uniqueCalendar.set(key,entry);
+    }
+  }
+  const events = [...rows.filter(entry => entry.kind === 'event'), ...uniqueCalendar.values()];
   const scheduled = events.filter(entry => !entry.annual)
     .sort((a,b) => (a.event_date+(a.event_time || '')).localeCompare(b.event_date+(b.event_time || '')));
   const birthdays = events.filter(entry => entry.annual)
@@ -272,6 +293,7 @@ function render() {
       const event = node('div','','event');
       const when = entry.event_date === today ? 'היום' : entry.event_date === plusDays(today,1) ? 'מחר' : shortDate.format(dateObject(entry.event_date));
       event.append(node('strong',entry.title),node('span', [entry.urgent ? 'חשוב' : '',when,entry.event_time?.slice(0,5)].filter(Boolean).join(' · ')));
+      if (entry.description) event.append(node('p',entry.description,'calendar-snippet'));
       card.append(event);
     }
     const editCard = node('button','','person-edit');
@@ -295,6 +317,7 @@ function render() {
   const upcoming = scheduled.filter(entry => entry.event_date > today && entry.event_date <= weekEnd);
   renderNotices(upcoming.map(entry => ({
     id:entry.google ? null : entry.id,
+    calendar:entry.google ? calendarEventKey(entry) : null,
     label:[displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),entry.recipient,entry.title]
       .filter(Boolean).join(' · ')
   })));
@@ -353,12 +376,13 @@ function refreshNoticeLoop() {
     noticeFrame = 0;
     const strip = $('#upcoming');
     const group = node('div','','notice-group');
-    const items = notices.map(({id,label}) => {
-      const item = node(id ? 'button' : 'span',label,'notice-item');
-      if (id) {
+    const items = notices.map(({id,calendar,label}) => {
+      const item = node(id || calendar ? 'button' : 'span',label,'notice-item');
+      if (id || calendar) {
         item.type = 'button';
-        item.dataset.reminder = id;
-        item.setAttribute('aria-label','עריכת הודעה · ' + label);
+        if (calendar) item.dataset.calendarEvent = calendar;
+        else item.dataset.reminder = id;
+        item.setAttribute('aria-label',(calendar ? 'פרטי אירוע · ' : 'עריכת הודעה · ') + label);
       }
       return item;
     });
@@ -392,7 +416,13 @@ function refreshNoticeLoop() {
   });
 }
 $('#upcoming').addEventListener('click',event => {
-  const id = event.target.closest('button[data-reminder]')?.dataset.reminder;
+  const button = event.target.closest('button');
+  if (button?.dataset.calendarEvent) {
+    const entry = calendarRows.find(item => calendarEventKey(item) === button.dataset.calendarEvent);
+    if (entry) openGoogleEvent(entry);
+    return;
+  }
+  const id = button?.dataset.reminder;
   if (!id) return;
   const entry = rows.find(item => item.id === id && item.kind === 'event' && !item.annual);
   if (entry) openEditor(entry);
@@ -438,7 +468,7 @@ async function sync() {
     const token = await accessToken();
     const [result, imported] = await Promise.all([
       request('/rest/v1/fridge_entries?select=*&order=created_at.asc','GET',null,token),
-      request('/rest/v1/fridge_calendar_events?select=external_id,title,event_date,event_time&order=event_date.asc,external_id.asc','GET',null,token).catch(() => null)
+      request('/rest/v1/fridge_calendar_events?select=slot,external_id,title,event_date,event_time,description&order=event_date.asc,external_id.asc,slot.asc','GET',null,token).catch(() => null)
     ]);
     if (session?.user?.id !== account || version !== mutationVersion) return;
     const nextCalendar = imported ? imported.map(entry => ({...entry,recipient:'כולם',google:true})) : calendarRows;
@@ -512,7 +542,13 @@ function editableEntry(entry, metadata) {
   const detail = node('div');
   detail.append(node('strong',entry.title),node('span',metadata.filter(Boolean).join(' · ')));
   item.append(detail);
-  if (!entry.google) {
+  if (entry.google) {
+    const details = node('button','פרטים','ghost dark');
+    details.type = 'button';
+    details.setAttribute('aria-label','פרטי ' + entry.title);
+    details.addEventListener('click',() => openGoogleEvent(entry));
+    item.append(details);
+  } else {
     const actions = node('div','','message-actions');
     const edit = node('button','עריכה','ghost dark');
     edit.type = 'button';
@@ -831,10 +867,8 @@ $('#account-form').addEventListener('submit',event => {
     $('#sync-status').textContent = 'מתחבר ללוח המשפחתי';
     rows = [];
     calendarRows = [];
-    calendarNextAttempt = 0;
     render();
     await sync();
-    refreshCalendar();
   });
 });
 $('#signout').addEventListener('click',() => submit($('#account-form'), async () => {
@@ -843,7 +877,6 @@ $('#signout').addEventListener('click',() => submit($('#account-form'), async ()
   setSession(null);
   rows = localRows;
   calendarRows = [];
-  calendarNextAttempt = 0;
   $('#sync-status').textContent = 'שמירה במכשיר הזה';
   $('#account-dialog').close();
   render();
@@ -969,41 +1002,34 @@ participantForm.addEventListener('submit',event => {
 });
 function updateCalendarDialog(status) {
   const signedIn = Boolean(session);
+  const calendars = status?.calendars ?? [];
   $('#calendar-signin').hidden = signedIn;
-  $('#calendar-form').hidden = !signedIn || status?.connected !== false;
-  $('#calendar-actions').hidden = !signedIn || !status?.connected;
-  if (!signedIn) {
-    $('#calendar-status').textContent = 'כדי לחבר יומן, התחברו לאותו חשבון משפחתי שמחובר בטאבלט.';
-  } else if (status?.connected) {
-    const time = status.lastSync && new Intl.DateTimeFormat('he-IL',{
-      timeZone:'Asia/Jerusalem',dateStyle:'short',timeStyle:'short'
-    }).format(new Date(status.lastSync));
-    $('#calendar-status').textContent = 'היומן מחובר לקריאה.' + (time ? ' עדכון אחרון: ' + time : '');
-  } else {
-    $('#calendar-status').textContent = status ? 'אפשר לחבר יומן אחד ולראות את האירועים שלו בלוח.' : 'בודק את חיבור היומן…';
-  }
+  $('#calendar-form').hidden = !signedIn || !status || calendars.length >= 2;
+  $('#calendar-actions').hidden = !signedIn || !calendars.length;
+  $('#calendar-sources').hidden = !signedIn || !calendars.length;
+  $('#calendar-status').textContent = !signedIn ?
+    'כדי לחבר יומן, התחברו לאותו חשבון משפחתי שמחובר ללוח.' :
+    !status ? 'בודק את חיבור היומנים…' :
+    calendars.length ? 'היומנים המחוברים מתעדכנים אוטומטית.' : 'אפשר לחבר עד שני יומני Google.';
+  $('#calendar-sources').replaceChildren(...calendars.map(calendar => {
+    const item = node('li');
+    const details = node('div');
+    details.append(node('strong',calendar.label));
+    if (calendar.lastSync) details.append(node('span','עדכון אחרון: ' + calendarSyncTime.format(new Date(calendar.lastSync))));
+    const disconnect = node('button','ניתוק','ghost dark');
+    disconnect.type = 'button';
+    disconnect.setAttribute('aria-label','ניתוק ' + calendar.label);
+    disconnect.addEventListener('click',() => disconnectCalendar(calendar));
+    item.append(details,disconnect);
+    return item;
+  }));
 }
-async function calendarTask(action, feedUrl) {
+async function calendarTask(action, parameters = {}) {
   if (!session) throw new Error('יש להתחבר לחשבון המשפחתי');
   const account = session.user?.id;
   const token = await accessToken();
-  const status = await request('/functions/v1/google-calendar','POST',{action,feedUrl},token);
+  const status = await request('/functions/v1/google-calendars','POST',{action,...parameters},token);
   return session?.user?.id === account ? status : null;
-}
-async function refreshCalendar(force = false) {
-  if (!session || calendarRefreshing || (!force && (document.hidden || Date.now() < calendarNextAttempt))) return;
-  calendarRefreshing = true;
-  calendarNextAttempt = Date.now()+10*60*1000;
-  try {
-    const status = await calendarTask('refresh');
-    if (!status) return;
-    if ($('#calendar-dialog').open) updateCalendarDialog(status);
-    if (status.connected) await sync();
-  } catch (error) {
-    if (force && $('#calendar-dialog').open) message(error.message);
-  } finally {
-    calendarRefreshing = false;
-  }
 }
 $('#calendar-button').addEventListener('click',async () => {
   updateCalendarDialog();
@@ -1023,39 +1049,37 @@ $('#calendar-signin').addEventListener('click',() => {
 $('#calendar-form').addEventListener('submit',event => {
   event.preventDefault();
   const form = event.currentTarget;
-  submit(form,async () => {
-    const status = await calendarTask('connect',form.elements.feedUrl.value.trim());
-    form.reset();
+  submit($('#calendar-dialog'),async () => {
+    const status = await calendarTask('connect',{
+      feedUrl:form.elements.feedUrl.value.trim(),label:form.elements.label.value.trim()
+    });
     if (!status) return;
+    form.reset();
     mutationVersion++;
     updateCalendarDialog(status);
     await sync();
   });
 });
-$('#calendar-refresh').addEventListener('click',async event => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  try { await refreshCalendar(true); }
-  finally { button.disabled = false; }
-});
-$('#calendar-disconnect').addEventListener('click',async event => {
-  if (!window.confirm('לנתק את היומן ולהסיר מהלוח את האירועים שהועברו ממנו?')) return;
-  const button = event.currentTarget;
-  button.disabled = true;
-  try {
-    const status = await calendarTask('disconnect');
+$('#calendar-refresh').addEventListener('click',() => submit($('#calendar-dialog'),async () => {
+  const status = await calendarTask('refresh');
+  if (!status) return;
+  updateCalendarDialog(status);
+  await sync();
+  if (status.failed) message('אחד היומנים לא התעדכן. האירועים האחרונים שלו נשמרו.');
+  else message(status.refreshed ? 'היומנים עודכנו' : 'היומנים נבדקו לאחרונה');
+}));
+function disconnectCalendar(calendar) {
+  if (!window.confirm('לנתק את ״' + calendar.label + '״ ולהסיר מהלוח את האירועים שלו?')) return;
+  return submit($('#calendar-dialog'),async () => {
+    const status = await calendarTask('disconnect',{slot:calendar.slot});
     if (!status) return;
     mutationVersion++;
-    calendarRows = [];
+    calendarRows = calendarRows.filter(entry => entry.slot !== calendar.slot);
     render();
     updateCalendarDialog(status);
     await sync();
-  } catch (error) {
-    message(error.message);
-  } finally {
-    button.disabled = false;
-  }
-});
+  });
+}
 
 window.addEventListener('beforeinstallprompt',event => {
   event.preventDefault();
@@ -1183,9 +1207,7 @@ render();
 watchForAppUpdates();
 setInterval(updateClock,15000);
 setInterval(sync,8000);
-refreshCalendar();
-setInterval(refreshCalendar,60*1000);
-document.addEventListener('visibilitychange',() => { if (!document.hidden) {updateClock(); sync(); refreshCalendar();} });
+document.addEventListener('visibilitychange',() => { if (!document.hidden) {updateClock(); sync();} });
 
 if (!controlMode) {
   const noticeStrip = $('#upcoming');
