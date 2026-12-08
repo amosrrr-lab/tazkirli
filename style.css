@@ -135,7 +135,7 @@ h3 { font-size: 1.05rem; margin-block-start: .7rem; }
 .message-list li, #birthdays-list li, #member-order li { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
 .message-actions { flex: none; display: flex; flex-wrap: wrap; gap: .35rem; }
 .message-actions button, .voice { padding-inline: .65rem; white-space: nowrap; }
-.message-actions .delete-message { color: #8d3042; background: #fff2f4; border-color: #f4d1da; }
+.delete-message { color: #8d3042; background: #fff2f4; border-color: #f4d1da; }
 .voice[aria-pressed="true"] { color: white; background: var(--accent-deep); }
 #voice-event { justify-self: start; margin-block: .15rem; }
 .order-actions { flex: none; display: flex; flex-wrap: wrap; gap: .3rem; }
@@ -154,8 +154,21 @@ h3 { font-size: 1.05rem; margin-block-start: .7rem; }
 .notice-track, .notice-group { display: flex; width: max-content; }
 .notice-group { flex: none; gap: .6rem; padding-inline-end: .6rem; }
 .notice-track.running { animation: notice-loop var(--notice-duration) linear infinite; }
+@media (hover: hover) {
+  #upcoming:hover .notice-track.running { animation-play-state: paused; }
+}
+#upcoming:has(.notice-item:focus-visible) .notice-track.running { animation-play-state: paused; }
 @keyframes notice-loop { to { transform: translateX(var(--notice-distance)); } }
-#upcoming span { padding: .25rem .66rem; border-radius: 999px; background: #fcf9ff; }
+.notice-item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .25rem .66rem;
+  border-radius: 999px;
+  background: #fcf9ff;
+  color: inherit;
+  font: inherit;
+}
 #alert, .dialog-message { padding: .52rem .75rem; border-radius: .9rem; background: #fff0d3; color: #643b25; }
 #alert { margin-block-end: .65rem; }
 .dialog-message { margin: .4rem 0; }

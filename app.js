@@ -231,7 +231,7 @@ function renderCardDialog(scheduled, today) {
   $('#card-messages').replaceChildren(...(entries.length ? entries.map(entry => editableEntry(entry,[
     displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),
     entry.google ? 'יומן Google' : entry.urgent ? 'חשוב' : ''
-  ],{allowDelete:false})) : [node('li','אין הודעות קרובות בכרטיס הזה','empty')]));
+  ])) : [node('li','אין הודעות קרובות בכרטיס הזה','empty')]));
 }
 function render() {
   const today = dayNow();
@@ -293,9 +293,11 @@ function render() {
   }
   const weekEnd = plusDays(today,6);
   const upcoming = scheduled.filter(entry => entry.event_date > today && entry.event_date <= weekEnd);
-  renderNotices(upcoming.map(entry => [
-    displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),entry.recipient,entry.title
-  ].filter(Boolean).join(' · ')));
+  renderNotices(upcoming.map(entry => ({
+    id:entry.google ? null : entry.id,
+    label:[displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),entry.recipient,entry.title]
+      .filter(Boolean).join(' · ')
+  })));
   if (controlMode) {
     const future = scheduled.filter(entry => entry.event_date >= today);
     const eventItem = entry => editableEntry(entry,[
@@ -338,11 +340,11 @@ function updateClock() {
   $('#date-label').textContent = displayDate.format(dateObject(today));
   if (pruneLocalReminders(now) || renderingDay && renderingDay !== today) render();
 }
-let noticeLabels = [];
+let notices = [];
 let noticeFrame;
-function renderNotices(labels) {
-  if (JSON.stringify(labels) === JSON.stringify(noticeLabels) && $('#upcoming').firstChild) return;
-  noticeLabels = labels;
+function renderNotices(upcoming) {
+  if (JSON.stringify(upcoming) === JSON.stringify(notices) && $('#upcoming').firstChild) return;
+  notices = upcoming;
   refreshNoticeLoop();
 }
 function refreshNoticeLoop() {
@@ -351,8 +353,16 @@ function refreshNoticeLoop() {
     noticeFrame = 0;
     const strip = $('#upcoming');
     const group = node('div','','notice-group');
-    const labels = noticeLabels.length ? noticeLabels : ['אין כרגע הודעות נוספות'];
-    const items = labels.map(label => node('span',label));
+    const items = notices.map(({id,label}) => {
+      const item = node(id ? 'button' : 'span',label,'notice-item');
+      if (id) {
+        item.type = 'button';
+        item.dataset.reminder = id;
+        item.setAttribute('aria-label','עריכת הודעה · ' + label);
+      }
+      return item;
+    });
+    if (!items.length) items.push(node('span','אין כרגע הודעות נוספות','notice-item'));
     group.append(...items);
     const track = node('div','','notice-track');
     track.append(group);
@@ -360,18 +370,20 @@ function refreshNoticeLoop() {
 
     const viewport = strip.clientWidth;
     const groupWidth = group.getBoundingClientRect().width;
-    if (!noticeLabels.length || !viewport || !groupWidth || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!notices.length || !viewport || !groupWidth || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     const repeats = Math.ceil(viewport / groupWidth);
     for (let index = 1; index < repeats; index++) {
       for (const item of items) {
         const copy = item.cloneNode(true);
         copy.setAttribute('aria-hidden','true');
+        if (copy instanceof HTMLButtonElement) copy.tabIndex = -1;
         group.append(copy);
       }
     }
     const duplicate = group.cloneNode(true);
     duplicate.setAttribute('aria-hidden','true');
+    for (const button of duplicate.querySelectorAll('button')) button.tabIndex = -1;
     track.append(duplicate);
     const distance = group.getBoundingClientRect().width;
     track.style.setProperty('--notice-distance',distance + 'px');
@@ -379,6 +391,12 @@ function refreshNoticeLoop() {
     track.classList.add('running');
   });
 }
+$('#upcoming').addEventListener('click',event => {
+  const id = event.target.closest('button[data-reminder]')?.dataset.reminder;
+  if (!id) return;
+  const entry = rows.find(item => item.id === id && item.kind === 'event' && !item.annual);
+  if (entry) openEditor(entry);
+});
 async function request(path, method = 'GET', body, token, prefer) {
   const headers = {apikey:config.key};
   if (token) headers.Authorization = 'Bearer ' + token;
@@ -481,7 +499,15 @@ const eventForm = $('#event-form');
 let editingId = null;
 let editingBirthday = false;
 let activeVoice;
-function editableEntry(entry, metadata, {allowDelete = true} = {}) {
+function confirmReminderDeletion(entry, container, afterDelete) {
+  if (!window.confirm('למחוק את ההודעה ״' + entry.title + '״?')) return;
+  return submit(container,async () => {
+    await deleteMessage(entry.id);
+    afterDelete?.();
+    message('ההודעה נמחקה');
+  });
+}
+function editableEntry(entry, metadata) {
   const item = node('li');
   const detail = node('div');
   detail.append(node('strong',entry.title),node('span',metadata.filter(Boolean).join(' · ')));
@@ -493,17 +519,11 @@ function editableEntry(entry, metadata, {allowDelete = true} = {}) {
     edit.setAttribute('aria-label','עריכת ' + entry.title);
     edit.addEventListener('click',() => openEditor(entry));
     actions.append(edit);
-    if (!entry.annual && allowDelete) {
+    if (!entry.annual) {
       const remove = node('button','מחיקה','ghost delete-message');
       remove.type = 'button';
       remove.setAttribute('aria-label','מחיקת ' + entry.title);
-      remove.addEventListener('click',async () => {
-        if (remove.disabled || !window.confirm('למחוק את ההודעה ״' + entry.title + '״?')) return;
-        remove.disabled = true;
-        try { await deleteMessage(entry.id); message('ההודעה נמחקה'); }
-        catch (error) { message(error.message); }
-        finally { remove.disabled = false; }
-      });
+      remove.addEventListener('click',() => confirmReminderDeletion(entry,actions));
       actions.append(remove);
     }
     item.append(actions);
@@ -524,6 +544,7 @@ function updateEventLabels() {
   $('#entry-title-text').textContent = editingBirthday ? 'למי יש יום הולדת?' : 'מה קורה?';
   eventForm.elements.title.placeholder = editingBirthday ? 'למשל יובל' : 'למשל אסיפת הורים';
   $('#save-event').textContent = editingBirthday ? 'שמירת יום הולדת' : 'שמירת הודעה';
+  $('#delete-event').hidden = !editingId || editingBirthday;
   $('#message-fields').hidden = editingBirthday;
   $('#message-sources').hidden = editingBirthday;
   $('#birthday-fields').hidden = !editingBirthday;
@@ -652,6 +673,16 @@ $('#voice-shopping').addEventListener('click',event => dictate(event.currentTarg
 $('#event-dialog').addEventListener('close',() => {
   if (activeVoice?.button === $('#voice-event')) stopVoice();
   if (cardDialog.open && !cardDialog.contains(document.activeElement)) cardDialog.querySelector('.close').focus();
+});
+$('#delete-event').addEventListener('click',() => {
+  const entry = rows.find(item => item.id === editingId && item.kind === 'event' && !item.annual);
+  if (!entry) {
+    message('ההודעה כבר אינה בלוח');
+    return;
+  }
+  confirmReminderDeletion(entry,eventForm,() => {
+    if (editingId === entry.id) $('#event-dialog').close();
+  });
 });
 eventForm.addEventListener('submit', event => {
   event.preventDefault();
