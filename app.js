@@ -12,6 +12,8 @@ const displayDate = new Intl.DateTimeFormat('he-IL', {timeZone:'UTC', weekday:'l
 const shortDate = new Intl.DateTimeFormat('he-IL', {timeZone:'UTC', weekday:'long'});
 const monthDayLabel = new Intl.DateTimeFormat('he-IL', {timeZone:'UTC', month:'long',day:'numeric'});
 const clock = new Intl.DateTimeFormat('he-IL', {timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const israelOffset = new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Jerusalem',timeZoneName:'longOffset'});
+const dayMilliseconds = 86400000;
 const weekdays = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
 const months = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
 const defaultPeople = ['הורים','ילד/ה 1','ילד/ה 2'];
@@ -37,6 +39,37 @@ function plusDays(day, count) {
   const date = dateObject(day);
   date.setUTCDate(date.getUTCDate() + count);
   return date.toISOString().slice(0,10);
+}
+function israelOffsetAt(timestamp) {
+  const zone = israelOffset.formatToParts(timestamp).find(part => part.type === 'timeZoneName')?.value;
+  const match = zone?.match(/^GMT([+-])(\d{2}):(\d{2})$/);
+  if (!match) return 0;
+  const [,sign,hours,minutes] = match;
+  return (sign === '-' ? -1 : 1) * (Number(hours)*60 + Number(minutes))*60000;
+}
+function isExpiredLocalReminder(entry, cutoff) {
+  if (entry.kind !== 'event' || entry.annual || !entry.event_date) return false;
+  const wallTime = entry.event_time ?
+    Date.parse(entry.event_date + 'T' + entry.event_time + 'Z') :
+    dateObject(entry.event_date).getTime() + dayMilliseconds;
+  if (!Number.isFinite(wallTime) || wallTime-dayMilliseconds > cutoff) return false;
+  const before = wallTime - israelOffsetAt(wallTime-dayMilliseconds);
+  const after = wallTime - israelOffsetAt(wallTime+dayMilliseconds);
+  if (before === after) return before <= cutoff;
+  // Match PostgreSQL's standard-time choice for repeated or skipped wall times.
+  const matching = [before,after].filter(time => time + israelOffsetAt(time) === wallTime);
+  return Math.max(...(matching.length ? matching : [before,after])) <= cutoff;
+}
+function pruneLocalReminders(now) {
+  if (session) return false;
+  const cutoff = now.getTime() - 2*dayMilliseconds;
+  const next = localRows.filter(entry => !isExpiredLocalReminder(entry,cutoff));
+  if (next.length === localRows.length) return false;
+  try { store(storageKey,next); }
+  catch { return false; }
+  localRows = next;
+  rows = next;
+  return true;
 }
 function nextBirthday(baseDate, today) {
   let year = Number(today.slice(0,4));
@@ -232,7 +265,7 @@ function render() {
     peopleSection.append(card);
   }
   const weekEnd = plusDays(today,6);
-  const upcoming = scheduled.filter(entry => entry.event_date >= today && entry.event_date <= weekEnd);
+  const upcoming = scheduled.filter(entry => entry.event_date > today && entry.event_date <= weekEnd);
   renderNotices(upcoming.map(entry => [
     displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),entry.recipient,entry.title
   ].filter(Boolean).join(' · ')));
@@ -275,7 +308,7 @@ function updateClock() {
   const today = dayNow(now);
   $('#clock').textContent = clock.format(now);
   $('#date-label').textContent = displayDate.format(dateObject(today));
-  if (renderingDay && renderingDay !== today) render();
+  if (pruneLocalReminders(now) || renderingDay && renderingDay !== today) render();
 }
 let noticeLabels = [];
 let noticeFrame;
