@@ -123,6 +123,14 @@ h3 { font-size: 1.05rem; margin-block-start: .7rem; }
 .event { margin: .45rem 0; padding: .63rem .8rem; background: #ffffffc2; border-radius: 1rem 1.18rem 1.05rem .85rem; }
 .event span, .message-list li > div > span, #birthdays-list span { display: block; color: var(--muted); font-size: .87rem; }
 .event strong { display: block; }
+.event .calendar-snippet {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: .2rem 0 0;
+}
+#google-event-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 .shopping form { display: flex; gap: .4rem; margin-top: .85rem; }
 .shopping ul, .message-list, #birthdays-list, #member-order { margin: .7rem 0 0; padding: 0; list-style: none; }
 .shopping li, #birthdays-list li, .message-list li, #member-order li { padding: .5rem .05rem; border-bottom: 1px solid var(--line); }

@@ -128,15 +128,22 @@
   <p class="dialog-message" role="status" hidden></p>
   <p id="calendar-status" aria-live="polite"></p>
   <button type="button" id="calendar-signin" hidden>התחברות לחשבון המשפחתי</button>
+  <ul id="calendar-sources" class="message-list" aria-label="יומנים מחוברים" hidden></ul>
   <form id="calendar-form" hidden>
-    <p>ב־Google Calendar במחשב, פתחו את הגדרות היומן המשפחתי, בחרו <strong>שילוב יומן</strong> והעתיקו את <strong>הכתובת הסודית בפורמט iCal</strong>. הכתובת מאפשרת לקרוא את היומן שנבחר.</p>
+    <p>בהגדרות של היומן הרצוי ב־Google Calendar, תחת <strong>שילוב יומן</strong>, העתיקו את <strong>הכתובת הסודית בפורמט iCal</strong>.</p>
+    <label>שם היומן בתזכירלי<input name="label" required maxlength="40" placeholder="למשל עמוס RRR"></label>
     <label>הכתובת הסודית של היומן<input name="feedUrl" type="password" autocomplete="off" spellcheck="false" required maxlength="1200" dir="ltr"></label>
-    <button>חיבור היומן</button>
+    <button>הוספת יומן</button>
   </form>
   <div class="fields" id="calendar-actions" hidden>
     <button type="button" class="ghost dark" id="calendar-refresh">רענון</button>
-    <button type="button" class="ghost dark" id="calendar-disconnect">ניתוק היומן</button>
   </div>
+</dialog>
+<dialog id="google-event-dialog" aria-labelledby="google-event-heading">
+  <div class="dialog-title"><h2 id="google-event-heading"></h2><button type="button" class="close" aria-label="סגירה">×</button></div>
+  <p class="dialog-message" role="status" hidden></p>
+  <p id="google-event-when"></p>
+  <p id="google-event-description" hidden></p>
 </dialog>
 <dialog id="sms-dialog">
   <div class="dialog-title"><h2>קליטה מ־SMS</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
