@@ -15,6 +15,7 @@
 <body>
 <header>
   <div><div class="brand"><span aria-hidden="true">⌂</span> תזכירלי</div><p id="date-label"></p></div>
+  <button type="button" id="add-event">＋ הוספת הודעה</button>
   <div class="controls">
     <time id="clock" dir="ltr"></time>
     <button type="button" class="ghost" id="account-button">חיבור מכשירים</button>
@@ -31,10 +32,8 @@
   <section class="intro"><div><h1 id="view-title">מה קורה בבית?</h1><p id="view-subtitle">היום ומחר, במבט אחד</p></div><span id="sync-status" aria-live="polite">שמירה במכשיר הזה</span></section>
   <div id="alert" role="status" hidden></div>
   <div class="quick-actions" id="quick-actions" hidden>
-    <button type="button" id="add-event">＋ הוספת הודעה</button>
     <button type="button" class="birthday-button" id="add-birthday">＋ הוספת יום הולדת</button>
     <button type="button" class="ghost dark" id="calendar-button">יומן Google</button>
-    <button type="button" class="ghost dark" id="sms-button">קליטה מ־SMS</button>
   </div>
   <section class="birthday-today" id="birthday-today" aria-label="ימי הולדת היום" hidden>
     <div id="birthday-greetings"></div>
@@ -55,17 +54,21 @@
 <dialog id="event-dialog"><form id="event-form">
   <div class="dialog-title"><h2 id="event-heading">הודעה חדשה</h2><button type="button" class="close" aria-label="סגירה">×</button></div>
   <p class="dialog-message" role="status" hidden></p>
+  <div class="message-sources" id="message-sources" role="group" aria-label="דרך הוספת ההודעה">
+    <button type="button" class="ghost dark" data-paste-source="מוואטסאפ" aria-controls="paste-fields" aria-expanded="false">מוואטסאפ</button>
+    <button type="button" class="ghost dark" data-paste-source="מ־SMS" aria-controls="paste-fields" aria-expanded="false">מ־SMS</button>
+    <button type="button" class="ghost dark voice" id="voice-event" aria-label="הכתבת הודעה" aria-pressed="false">🎙 <span>הכתבה</span></button>
+    <button type="button" class="ghost dark" id="manual-event">הקלדה</button>
+  </div>
+  <div id="paste-fields" class="event-fields" hidden>
+    <label><span id="paste-label">טקסט ההודעה</span><textarea name="pasted" rows="3" maxlength="2000"></textarea></label>
+    <button type="button" class="ghost dark" id="suggest">מילוי מהטקסט</button>
+  </div>
   <label id="entry-title-label"><span id="entry-title-text">מה קורה?</span><input name="title" required maxlength="200" placeholder="למשל אסיפת הורים"></label>
   <div class="event-fields" id="message-fields">
-    <button type="button" class="ghost dark voice" id="voice-event" aria-label="הכתבת הודעה" aria-pressed="false">🎙 <span>הכתבה</span></button>
     <label>למי זה שייך?<select name="person"></select></label>
     <div class="fields"><label>תאריך<input name="date" type="date" required></label><label>שעה (רשות)<input name="time" type="time"></label></div>
     <label class="check"><input type="checkbox" name="urgent"> הצגה מוקדמת בעמודה האישית</label>
-    <details>
-      <summary>הדבקה מוואטסאפ</summary>
-      <label><span>טקסט ההודעה</span><textarea name="pasted" rows="2" placeholder="למשל ביום חמישי ב־17:30 יש אסיפת הורים" maxlength="2000"></textarea></label>
-      <button type="button" class="ghost dark" id="suggest">מילוי מהטקסט</button>
-    </details>
   </div>
   <div class="fields" id="birthday-fields" hidden>
     <label>יום בחודש<input name="birthDay" type="number" inputmode="numeric" min="1" max="31" required disabled></label>
@@ -84,6 +87,7 @@
   <p class="dialog-message" role="status" hidden></p>
   <div id="auth-fields"><label>כתובת מייל<input type="email" name="email" autocomplete="email" required dir="ltr"></label><label>סיסמה<input type="password" name="password" autocomplete="current-password" minlength="8" required dir="ltr"></label>
   <div class="fields"><button value="signin">התחברות</button><button value="signup" class="ghost dark">פתיחת חשבון</button></div></div>
+  <button type="button" id="sms-button" class="ghost dark" hidden>הגדרות חיבור SMS חיצוני</button>
   <button type="button" id="signout" hidden>ניתוק המכשיר</button>
 </form></dialog>
 <dialog id="participants-dialog">
