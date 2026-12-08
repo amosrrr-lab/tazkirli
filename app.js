@@ -232,7 +232,7 @@ function render() {
     peopleSection.append(card);
   }
   const weekEnd = plusDays(today,6);
-  const upcoming = scheduled.filter(entry => entry.event_date >= today && entry.event_date <= weekEnd);
+  const upcoming = scheduled.filter(entry => entry.event_date > today && entry.event_date <= weekEnd);
   renderNotices(upcoming.map(entry => [
     displayDate.format(dateObject(entry.event_date)),entry.event_time?.slice(0,5),entry.recipient,entry.title
   ].filter(Boolean).join(' · ')));
