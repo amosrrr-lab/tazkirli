@@ -351,7 +351,7 @@ function render() {
     const label = node('label');
     label.append(input,node('span',item.title));
     const li = node('li');
-    li.append(label);
+    li.append(label,entryDeleteButton(item,li));
     return li;
   }));
   updateClock();
@@ -508,14 +508,16 @@ async function updateEntry(id, changes) {
   mutationVersion++;
   if (session?.user?.id === account) { rows = rows.map(x => x.id === id ? updated : x); render(); }
 }
-async function deleteMessage(id) {
-  if (!session) { setLocal(rows.filter(entry => entry.id !== id)); return; }
+async function deleteBoardEntry({id,kind}) {
+  if (kind !== 'event' && kind !== 'shopping') throw new Error('לא ניתן למחוק את הפריט הזה');
+  const remaining = entry => entry.id !== id || entry.kind !== kind;
+  if (!session) { setLocal(rows.filter(remaining)); return; }
   const account = session.user?.id;
   const token = await accessToken();
-  await request('/rest/v1/fridge_entries?id=eq.'+encodeURIComponent(id)+'&kind=eq.event','DELETE',null,token);
+  await request('/rest/v1/fridge_entries?id=eq.'+encodeURIComponent(id)+'&kind=eq.'+kind,'DELETE',null,token);
   mutationVersion++;
   if (session?.user?.id === account) {
-    rows = rows.filter(entry => entry.id !== id);
+    rows = rows.filter(remaining);
     render();
   }
 }
@@ -529,13 +531,26 @@ const eventForm = $('#event-form');
 let editingId = null;
 let editingBirthday = false;
 let activeVoice;
-function confirmReminderDeletion(entry, container, afterDelete) {
-  if (!window.confirm('למחוק את ההודעה ״' + entry.title + '״?')) return;
+function entryDeletionLabels(entry) {
+  if (entry.kind === 'shopping') return ['פריט הקנייה','פריט הקנייה נמחק'];
+  if (entry.annual) return ['יום ההולדת של','יום ההולדת נמחק'];
+  return ['ההודעה','ההודעה נמחקה'];
+}
+function confirmEntryDeletion(entry, container, afterDelete) {
+  const [noun,success] = entryDeletionLabels(entry);
+  if (!window.confirm('למחוק את ' + noun + ' ״' + entry.title + '״?')) return;
   return submit(container,async () => {
-    await deleteMessage(entry.id);
+    await deleteBoardEntry(entry);
     afterDelete?.();
-    message('ההודעה נמחקה');
+    message(success);
   });
+}
+function entryDeleteButton(entry, container) {
+  const remove = node('button','מחיקה','ghost delete-message');
+  remove.type = 'button';
+  remove.setAttribute('aria-label','מחיקת ' + entry.title);
+  remove.addEventListener('click',() => confirmEntryDeletion(entry,container));
+  return remove;
 }
 function editableEntry(entry, metadata) {
   const item = node('li');
@@ -554,14 +569,7 @@ function editableEntry(entry, metadata) {
     edit.type = 'button';
     edit.setAttribute('aria-label','עריכת ' + entry.title);
     edit.addEventListener('click',() => openEditor(entry));
-    actions.append(edit);
-    if (!entry.annual) {
-      const remove = node('button','מחיקה','ghost delete-message');
-      remove.type = 'button';
-      remove.setAttribute('aria-label','מחיקת ' + entry.title);
-      remove.addEventListener('click',() => confirmReminderDeletion(entry,actions));
-      actions.append(remove);
-    }
+    actions.append(edit,entryDeleteButton(entry,actions));
     item.append(actions);
   }
   return item;
@@ -580,7 +588,8 @@ function updateEventLabels() {
   $('#entry-title-text').textContent = editingBirthday ? 'למי יש יום הולדת?' : 'מה קורה?';
   eventForm.elements.title.placeholder = editingBirthday ? 'למשל יובל' : 'למשל אסיפת הורים';
   $('#save-event').textContent = editingBirthday ? 'שמירת יום הולדת' : 'שמירת הודעה';
-  $('#delete-event').hidden = !editingId || editingBirthday;
+  $('#delete-event').textContent = editingBirthday ? 'מחיקת יום הולדת' : 'מחיקת הודעה';
+  $('#delete-event').hidden = !editingId;
   $('#message-fields').hidden = editingBirthday;
   $('#message-sources').hidden = editingBirthday;
   $('#birthday-fields').hidden = !editingBirthday;
@@ -711,12 +720,12 @@ $('#event-dialog').addEventListener('close',() => {
   if (cardDialog.open && !cardDialog.contains(document.activeElement)) cardDialog.querySelector('.close').focus();
 });
 $('#delete-event').addEventListener('click',() => {
-  const entry = rows.find(item => item.id === editingId && item.kind === 'event' && !item.annual);
+  const entry = rows.find(item => item.id === editingId && item.kind === 'event');
   if (!entry) {
-    message('ההודעה כבר אינה בלוח');
+    message('הפריט כבר אינו בלוח');
     return;
   }
-  confirmReminderDeletion(entry,eventForm,() => {
+  confirmEntryDeletion(entry,eventForm,() => {
     if (editingId === entry.id) $('#event-dialog').close();
   });
 });
