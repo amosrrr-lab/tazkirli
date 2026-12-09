@@ -728,10 +728,16 @@ const groceryNames = new Set([
   'סטייק','סטייקים','ירקות','פירות','שומר','בצל','קולורבי','גזר','עגבניות','מלפפונים','פלפל','חסה',
   'כרוב','כרובית','ברוקולי','קישוא','חציל','בטטה','תפוחי אדמה','בצל ירוק','עגבניות שרי','פלפל אדום',
   'תפוחים','בננות','תפוזים','לימון','ענבים','אבוקדו','פטריות','שום','פטרוזיליה','כוסברה',
+  'סלרי','שורש סלרי','צנון','צנונית','סלק','כרישה','שמיר','נענע','קישואים','גמבה','דלורית','פומלה',
   'לחם','לחם מלא','פיתות','חלה','ביצים','חלב','חלב שיבולת שועל','יוגורט','גבינה','גבינה צהובה',
   'גבינה לבנה','קוטג׳','חמאה','עוף','חזה עוף','בשר','בשר טחון','דגים','סלמון','טונה','אורז',
   'אורז בסמטי','פסטה','קמח','סוכר','מלח','שמן','שמן זית','שמן קנולה','קפה','תה','מים','מים מינרליים',
-  'מיץ','מיץ תפוזים','קורנפלקס','שוקולד','שוקולד מריר','שיבולת שועל','חומוס','טחינה','זיתים'
+  'מיץ','מיץ תפוזים','קורנפלקס','שוקולד','שוקולד מריר','שיבולת שועל','חומוס','טחינה','זיתים',
+  'נס קפה','קפה שחור','קפה טורקי','דברי חלב','מוצרי חלב','מגבות נייר','נייר טואלט','סלט ירקות','סטייק סלמון'
+]);
+const grocerySpellings = new Map([
+  ['סטיק','סטייק'],['קולרבי','קולורבי'],['כולורבי','קולורבי'],['כולרבי','קולורבי'],
+  ['סלארי','סלרי'],['סלערי','סלרי'],['ברוקלי','ברוקולי'],['יוגרט','יוגורט']
 ]);
 function splitShoppingProducts(text) {
   return text.split(/[,;،؛\n]+|\s+ו\s+/u).flatMap((segment,segmentIndex) => {
@@ -739,22 +745,35 @@ function splitShoppingProducts(text) {
     if (!item) return [];
     const words = item.split(/\s+/u);
     const products = [];
+    let recognized = 0;
+    let unknownStart = null;
     for (let i = 0; i < words.length;) {
       let match;
       for (let size = Math.min(3,words.length - i); size > 0; size--) {
-        const name = words.slice(i,i+size).join(' ');
+        const name = words.slice(i,i+size).join(' ').replace(/[\u0591-\u05bd\u05bf-\u05c7]/gu,'');
         const withoutAnd = (i > 0 || segmentIndex > 0) && name.startsWith('ו') ? name.slice(1) : name;
-        const product = groceryNames.has(name) ? name : withoutAnd;
+        const product = groceryNames.has(name) ? name : grocerySpellings.get(name) ?? grocerySpellings.get(withoutAnd) ?? withoutAnd;
         if (groceryNames.has(product)) {
           match = {name:product,size};
           break;
         }
       }
-      // Without spoken punctuation, split only when every word fits a known product name.
-      if (!match) return [item];
+      if (!match) {
+        unknownStart ??= i;
+        i++;
+        continue;
+      }
+      if (unknownStart !== null) {
+        products.push(words.slice(unknownStart,i).join(' '));
+        unknownStart = null;
+      }
       products.push(match.name);
+      recognized++;
       i += match.size;
     }
+    if (unknownStart !== null) products.push(words.slice(unknownStart).join(' '));
+    // One recognized word can also belong to a single unfamiliar product name.
+    if (recognized < 2 && products.length > 1) return [item];
     return products;
   });
 }
