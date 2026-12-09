@@ -489,15 +489,24 @@ function setLocal(next) {
   render();
 }
 async function addEntry(entry) {
+  await addEntries([entry]);
+}
+async function addEntries(entries) {
   if (!session) {
-    setLocal([...rows,{...entry,id:globalThis.crypto?.randomUUID?.() || String(Date.now()+Math.random())}]);
+    const created = entries.map(entry => ({...entry,id:globalThis.crypto?.randomUUID?.() || String(Date.now()+Math.random())}));
+    setLocal([...rows,...created]);
     return;
   }
   const account = session.user?.id;
   const token = await accessToken();
-  const [created] = await request('/rest/v1/fridge_entries','POST',entry,token,'return=representation');
+  const body = entries.length === 1 ? entries[0] : entries;
+  const created = await request('/rest/v1/fridge_entries','POST',body,token,'return=representation');
   mutationVersion++;
-  if (session?.user?.id === account) { rows = [...rows.filter(x => x.id !== created.id),created]; render(); }
+  if (session?.user?.id === account) {
+    const addedIds = new Set(created.map(entry => entry.id));
+    rows = [...rows.filter(entry => !addedIds.has(entry.id)),...created];
+    render();
+  }
 }
 async function updateEntry(id, changes) {
   if (!session) { setLocal(rows.map(x => x.id === id ? {...x,...changes} : x)); return; }
@@ -715,6 +724,40 @@ $('#voice-shopping').addEventListener('click',event => dictate(event.currentTarg
   const input = $('#shopping-form').elements.product;
   input.value = transcript.slice(0,input.maxLength);
 }));
+const groceryNames = new Set([
+  'סטייק','סטייקים','ירקות','פירות','שומר','בצל','קולורבי','גזר','עגבניות','מלפפונים','פלפל','חסה',
+  'כרוב','כרובית','ברוקולי','קישוא','חציל','בטטה','תפוחי אדמה','בצל ירוק','עגבניות שרי','פלפל אדום',
+  'תפוחים','בננות','תפוזים','לימון','ענבים','אבוקדו','פטריות','שום','פטרוזיליה','כוסברה',
+  'לחם','לחם מלא','פיתות','חלה','ביצים','חלב','חלב שיבולת שועל','יוגורט','גבינה','גבינה צהובה',
+  'גבינה לבנה','קוטג׳','חמאה','עוף','חזה עוף','בשר','בשר טחון','דגים','סלמון','טונה','אורז',
+  'אורז בסמטי','פסטה','קמח','סוכר','מלח','שמן','שמן זית','שמן קנולה','קפה','תה','מים','מים מינרליים',
+  'מיץ','מיץ תפוזים','קורנפלקס','שוקולד','שוקולד מריר','שיבולת שועל','חומוס','טחינה','זיתים'
+]);
+function splitShoppingProducts(text) {
+  return text.split(/[,;،؛\n]+|\s+ו\s+/u).flatMap((segment,segmentIndex) => {
+    const item = segment.trim().replace(/[.!?]+$/u,'').trim();
+    if (!item) return [];
+    const words = item.split(/\s+/u);
+    const products = [];
+    for (let i = 0; i < words.length;) {
+      let match;
+      for (let size = Math.min(3,words.length - i); size > 0; size--) {
+        const name = words.slice(i,i+size).join(' ');
+        const withoutAnd = (i > 0 || segmentIndex > 0) && name.startsWith('ו') ? name.slice(1) : name;
+        const product = groceryNames.has(name) ? name : withoutAnd;
+        if (groceryNames.has(product)) {
+          match = {name:product,size};
+          break;
+        }
+      }
+      // Without spoken punctuation, split only when every word fits a known product name.
+      if (!match) return [item];
+      products.push(match.name);
+      i += match.size;
+    }
+    return products;
+  });
+}
 $('#event-dialog').addEventListener('close',() => {
   if (activeVoice?.button === $('#voice-event')) stopVoice();
   if (cardDialog.open && !cardDialog.contains(document.activeElement)) cardDialog.querySelector('.close').focus();
@@ -753,17 +796,22 @@ eventForm.addEventListener('submit', event => {
     message(fields.annual ? 'יום ההולדת נשמר' : 'ההודעה נשמרה');
   });
 });
-$('#shopping-form').addEventListener('submit',event => {
+$('#shopping-form').addEventListener('submit',async event => {
   event.preventDefault();
-  stopVoice();
   const form = event.currentTarget;
-  submit(form, async () => {
-    const title = form.elements.product.value.trim();
-    if (!title) return;
-    await addEntry({kind:'shopping',title,completed:false});
+  const input = form.elements.product;
+  if (input.readOnly) return;
+  stopVoice();
+  input.readOnly = true;
+  await submit(form, async () => {
+    const titles = splitShoppingProducts(input.value);
+    if (!titles.length) return;
+    if (titles.some(title => title.length > 150)) throw new Error('יש להפריד בין המוצרים בפסיקים. אפשר להזין עד 150 תווים לכל מוצר.');
+    await addEntries(titles.map(title => ({kind:'shopping',title,completed:false})));
     form.reset();
-    form.elements.product.focus();
+    input.focus();
   });
+  input.readOnly = false;
 });
 function renderAccount() {
   const cloud = Boolean(config.url && config.key);
